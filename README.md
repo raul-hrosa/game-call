@@ -1,0 +1,61 @@
+# Video Call: sala única de vídeo e tela
+
+Uma sala fixa, protegida por senha, onde os amigos conversam por áudio e vídeo e compartilham a tela. Usa o LiveKit Cloud para a mídia; o backend em Go só emite os tokens de acesso.
+
+- `backend/`: servidor Go (`POST /api/token`).
+- `web/`: frontend React + Vite + TypeScript.
+- `docs/superpowers/`: design e plano de implementação.
+
+## Pré-requisitos
+
+- Um projeto no [LiveKit Cloud](https://cloud.livekit.io) (plano gratuito). Em **Settings → Keys**, pegue a URL (`wss://…livekit.cloud`), a API Key e o API Secret.
+- Go 1.26+ **ou** Docker, para o backend.
+- Node 20+, para o frontend.
+
+## Configurar
+
+```bash
+cd backend
+cp .env.example .env     # preencha LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET e ROOM_PASSWORD
+```
+
+O `.env` fica fora do repositório (está no `.gitignore`). Nunca coloque a API Secret no frontend.
+
+## Rodar
+
+Backend (porta 8080):
+
+```bash
+cd backend && go run .
+# sem Go instalado:
+docker run --rm -p 8080:8080 -v "$PWD":/src -w /src golang:1.26 go run .
+```
+
+Frontend (porta 5173, com proxy de `/api` para o backend):
+
+```bash
+cd web && npm install && npm run dev
+```
+
+Abra http://localhost:5173, digite a senha e seu nome, escolha os dispositivos e entre.
+
+## Testes
+
+```bash
+cd backend && go test ./...
+cd web && npm test
+```
+
+## Produção
+
+Rode o backend com as variáveis do `.env.example` definidas no ambiente (`ALLOWED_ORIGIN` = endereço do frontend) e gere o frontend com `VITE_API_URL=https://endereco-do-backend npm run build`. A pasta `web/dist` pode ser servida por qualquer hospedagem estática. Para os amigos acessarem de fora, o frontend precisa ser servido por HTTPS (o navegador só libera câmera, microfone e compartilhamento de tela em HTTPS ou localhost).
+
+## Checklist de teste manual (duas janelas, uma anônima)
+
+1. Entrar com senha errada mostra o erro; com a certa, entra.
+2. Duas janelas com o mesmo nome entram sem se derrubar.
+3. Entrar com a câmera desligada; ligar depois; trocar de microfone e de câmera durante a chamada.
+4. Mutar e desmutar; o outro lado vê o indicador.
+5. Compartilhar uma janela de jogo; a outra janela vê a tela em destaque; parar o compartilhamento.
+6. Negar a permissão de câmera no navegador: ainda entra na sala.
+7. Parar o backend com a sala aberta: quem já está na chamada continua conectado (o token já foi emitido).

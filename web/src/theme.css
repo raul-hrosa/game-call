@@ -1,0 +1,69 @@
+@import '@livekit/components-styles';
+
+:root {
+  color-scheme: dark;
+  --lk-accent-bg: #2dd4bf;
+  --lk-accent-fg: #06201c;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #0f1115;
+  color: #e8eaf0;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.join {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.join h1 {
+  margin: 0;
+  font-size: 28px;
+}
+
+.join__password {
+  width: min(480px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.join__password label {
+  font-size: 13px;
+  color: #9aa3b2;
+}
+
+.join__password input {
+  height: 44px;
+  box-sizing: border-box;
+  background: #0f1115;
+  border: 1px solid #2e3440;
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 15px;
+  color: #e8eaf0;
+}
+
+.join__error {
+  margin: 0;
+  color: #f87171;
+  font-size: 14px;
+}
+
+.room {
+  height: 100%;
+}
