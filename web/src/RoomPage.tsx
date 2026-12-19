@@ -1,5 +1,6 @@
-import { LiveKitRoom, VideoConference } from '@livekit/components-react'
+import { LiveKitRoom } from '@livekit/components-react'
 import type { JoinChoices } from './JoinPage'
+import RoomLayout from './RoomLayout'
 
 type Props = {
   token: string
@@ -25,7 +26,7 @@ export default function RoomPage({ token, serverUrl, choices, onDisconnected }: 
       onDisconnected={onDisconnected}
       onError={(e) => console.error('LiveKit:', e)}
     >
-      <VideoConference />
+      <RoomLayout />
     </LiveKitRoom>
   )
 }

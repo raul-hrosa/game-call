@@ -67,3 +67,107 @@ body {
 .room {
   height: 100%;
 }
+
+/* Controle de volume por participante */
+.tile-wrap {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.tile-wrap > .lk-participant-tile {
+  width: 100%;
+  height: 100%;
+}
+
+.tile-wrap--focus {
+  height: 100%;
+}
+
+.vol {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.tile-wrap:hover .vol,
+.vol:focus-within,
+.vol--active,
+.vol--open {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .vol {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vol {
+    transition: none;
+  }
+}
+
+.vol__btn {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(15, 17, 21, 0.85);
+  color: #e8eaf0;
+  cursor: pointer;
+}
+
+.vol--active .vol__btn {
+  color: #2dd4bf;
+}
+
+.vol__btn:focus-visible,
+.vol__mute:focus-visible {
+  outline: 2px solid #2dd4bf;
+  outline-offset: 2px;
+}
+
+.vol__pop {
+  position: absolute;
+  top: 44px;
+  right: 0;
+  width: 200px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #2e3440;
+  background: #1c2029;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.vol__pop input[type='range'] {
+  width: 100%;
+  accent-color: #2dd4bf;
+}
+
+.vol__pct {
+  font-size: 13px;
+  color: #9aa3b2;
+}
+
+.vol__mute {
+  min-height: 36px;
+  border: 1px solid #2e3440;
+  border-radius: 8px;
+  background: #252b37;
+  color: #e8eaf0;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
