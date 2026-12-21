@@ -13,6 +13,7 @@ const endLabels: Record<string, string> = {
   left: 'Saiu',
   aborted: 'Conexão caiu',
   timeout: 'Sem aviso de saída',
+  reconciled: 'Saiu (estimado)',
 }
 
 const fmtDate = (d: Date) => d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' })
