@@ -31,10 +31,13 @@ type Config struct {
 	RetentionDays  int
 	// MetricsAddr é onde escuta o servidor interno de /metrics e pprof; "off" o desliga.
 	MetricsAddr string
+	// SentryDSN é o endereço do projeto no Sentry; vazio desliga o envio de erros.
+	SentryDSN         string
+	SentryEnvironment string
 }
 
 // Load lê a configuração usando getenv. PORT, DB_PATH, STALE_AFTER, QUEUE_SIZE,
-// RETENTION_DAYS e METRICS_ADDR têm padrão; as demais variáveis são obrigatórias e o erro
+// RETENTION_DAYS, METRICS_ADDR, SENTRY_DSN e SENTRY_ENVIRONMENT têm padrão ou são opcionais; as demais variáveis são obrigatórias e o erro
 // lista todas as que faltam ou estão inválidas.
 func Load(getenv func(string) string) (Config, error) {
 	var missing, invalid []string
@@ -93,6 +96,12 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if reason := checkMetricsAddr(cfg.MetricsAddr, cfg.Port); reason != "" {
 		invalid = append(invalid, "METRICS_ADDR ("+reason+")")
+	}
+
+	cfg.SentryDSN = strings.TrimSpace(getenv("SENTRY_DSN"))
+	cfg.SentryEnvironment = strings.TrimSpace(getenv("SENTRY_ENVIRONMENT"))
+	if cfg.SentryEnvironment == "" {
+		cfg.SentryEnvironment = "development"
 	}
 
 	if len(missing) > 0 {

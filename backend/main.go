@@ -16,6 +16,7 @@ import (
 
 	"videocall/internal/admin"
 	"videocall/internal/config"
+	"videocall/internal/errtrack"
 	"videocall/internal/httpx"
 	"videocall/internal/ingest"
 	"videocall/internal/metrics"
@@ -72,7 +73,9 @@ func newServer(cfg config.Config, st *store.Store, q *worker.Queue, log *slog.Lo
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	return httpx.Logging(log, metrics.HTTP(m, mux))
+	// O Sentry fica por fora de tudo: ele troca a requisição por uma cópia, e o
+	// middleware de métricas precisa receber a cópia que o mux preenche (r.Pattern).
+	return errtrack.Middleware(httpx.Logging(log, metrics.HTTP(m, mux)))
 }
 
 // registerMetrics liga ao registro as métricas lidas na hora da coleta: o
@@ -126,9 +129,21 @@ func main() {
 		log.Error("erro de configuração", "err", err)
 		os.Exit(1)
 	}
+
+	// Sentry: DSN vazio desliga; um DSN inválido só registra e o servidor sobe.
+	// O log passa a ser embrulhado ANTES de worker, reaper e servidores o
+	// receberem, para todo erro deles chegar ao Sentry.
+	flush, _, sentryErr := errtrack.Init(errtrack.Options{DSN: cfg.SentryDSN, Environment: cfg.SentryEnvironment})
+	if sentryErr != nil {
+		log.Warn("sentry desligado", "err", sentryErr)
+	}
+	log = slog.New(errtrack.NewHandler(log.Handler()))
+	slog.SetDefault(log)
+
 	st, err := store.Open(cfg.DBPath)
 	if err != nil {
 		log.Error("abrir banco", "err", err)
+		flush() // os.Exit não roda defers
 		os.Exit(1)
 	}
 
@@ -201,4 +216,5 @@ func main() {
 		log.Error("fechar banco", "err", err)
 	}
 	log.Info("encerrado")
+	flush()
 }

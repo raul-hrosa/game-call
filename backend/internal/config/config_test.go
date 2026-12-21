@@ -36,7 +36,7 @@ func TestLoad_ok(t *testing.T) {
 		AllowedOrigin: "http://localhost:5173",
 		AdminPassword: "admin-segredo", AdminJWTSecret: goodSecret,
 		DBPath: "./data/videocall.db", StaleAfter: 12 * time.Hour, QueueSize: 256, RetentionDays: 90,
-		MetricsAddr: "127.0.0.1:9090",
+		MetricsAddr: "127.0.0.1:9090", SentryEnvironment: "development",
 	}
 	if cfg != want {
 		t.Fatalf("got %+v, want %+v", cfg, want)
@@ -182,5 +182,28 @@ func TestLoad_metricsNaoPodeSerAPortaPublica(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "METRICS_ADDR") {
 			t.Errorf("%s: erro = %v, quero recusar METRICS_ADDR igual à porta pública", name, err)
 		}
+	}
+}
+
+func TestLoad_sentryOpcionalEPadrao(t *testing.T) {
+	cfg, err := Load(envFrom(fullEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SentryDSN != "" || cfg.SentryEnvironment != "development" {
+		t.Fatalf("SentryDSN=%q SentryEnvironment=%q", cfg.SentryDSN, cfg.SentryEnvironment)
+	}
+}
+
+func TestLoad_sentrySobrescreve(t *testing.T) {
+	e := fullEnv()
+	e["SENTRY_DSN"] = " https://public@o1.ingest.sentry.io/2 "
+	e["SENTRY_ENVIRONMENT"] = "production"
+	cfg, err := Load(envFrom(e))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SentryDSN != "https://public@o1.ingest.sentry.io/2" || cfg.SentryEnvironment != "production" {
+		t.Fatalf("SentryDSN=%q SentryEnvironment=%q", cfg.SentryDSN, cfg.SentryEnvironment)
 	}
 }
