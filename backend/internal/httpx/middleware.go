@@ -1,7 +1,8 @@
-// Package httpx reúne middlewares HTTP: CORS e limite de requisições por IP.
+// Package httpx reúne middlewares HTTP: CORS, limite de requisições e log.
 package httpx
 
 import (
+	"log/slog"
 	"net"
 	"net/http"
 	"sync"
@@ -18,8 +19,8 @@ func CORS(allowedOrigin string, next http.Handler) http.Handler {
 			h.Set("Access-Control-Allow-Origin", allowedOrigin)
 			h.Set("Vary", "Origin")
 			if r.Method == http.MethodOptions {
-				h.Set("Access-Control-Allow-Methods", "POST, OPTIONS")
-				h.Set("Access-Control-Allow-Headers", "Content-Type")
+				h.Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+				h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
 				w.WriteHeader(http.StatusNoContent)
 				return
 			}
@@ -33,46 +34,78 @@ type visitor struct {
 	lastSeen time.Time
 }
 
-// RateLimit permite perMinute requisições por minuto por IP (host de
-// RemoteAddr) e responde 429 acima disso. Entradas ociosas são varridas
-// de forma preguiçosa, sem goroutine.
-func RateLimit(perMinute int, next http.Handler) http.Handler {
-	var (
-		mu        sync.Mutex
-		visitors  = map[string]*visitor{}
-		lastSweep = time.Now()
-	)
-	allow := func(ip string) bool {
-		mu.Lock()
-		defer mu.Unlock()
-		now := time.Now()
-		if now.Sub(lastSweep) > 5*time.Minute {
-			for k, v := range visitors {
-				if now.Sub(v.lastSeen) > 10*time.Minute {
-					delete(visitors, k)
-				}
+// Limiter permite perMinute eventos por minuto para cada chave. Entradas
+// ociosas são varridas de forma preguiçosa, sem goroutine.
+type Limiter struct {
+	perMinute int
+	mu        sync.Mutex
+	visitors  map[string]*visitor
+	lastSweep time.Time
+}
+
+func NewLimiter(perMinute int) *Limiter {
+	return &Limiter{perMinute: perMinute, visitors: map[string]*visitor{}, lastSweep: time.Now()}
+}
+
+// Allow diz se key ainda pode fazer uma requisição agora.
+func (l *Limiter) Allow(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := time.Now()
+	if now.Sub(l.lastSweep) > 5*time.Minute {
+		for k, v := range l.visitors {
+			if now.Sub(v.lastSeen) > 10*time.Minute {
+				delete(l.visitors, k)
 			}
-			lastSweep = now
 		}
-		v, ok := visitors[ip]
-		if !ok {
-			v = &visitor{limiter: rate.NewLimiter(rate.Limit(float64(perMinute)/60), perMinute)}
-			visitors[ip] = v
-		}
-		v.lastSeen = now
-		return v.limiter.Allow()
+		l.lastSweep = now
 	}
+	v, ok := l.visitors[key]
+	if !ok {
+		v = &visitor{limiter: rate.NewLimiter(rate.Limit(float64(l.perMinute)/60), l.perMinute)}
+		l.visitors[key] = v
+	}
+	v.lastSeen = now
+	return v.limiter.Allow()
+}
+
+// RateLimit permite perMinute requisições por minuto por IP (host de
+// RemoteAddr) e responde 429 acima disso.
+func RateLimit(perMinute int, next http.Handler) http.Handler {
+	l := NewLimiter(perMinute)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil {
 			ip = r.RemoteAddr
 		}
-		if !allow(ip) {
+		if !l.Allow(ip) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(`{"error":"Muitas tentativas. Aguarde um minuto."}`))
 			return
 		}
 		next.ServeHTTP(w, r)
+	})
+}
+
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(code int) {
+	w.status = code
+	w.ResponseWriter.WriteHeader(code)
+}
+
+// Logging registra método, caminho (sem query), status e duração de cada
+// requisição. Nunca registra cabeçalhos, corpo, query nem IP.
+func Logging(log *slog.Logger, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w, status: http.StatusOK}
+		next.ServeHTTP(sw, r)
+		log.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status,
+			"duration_ms", time.Since(start).Milliseconds())
 	})
 }
