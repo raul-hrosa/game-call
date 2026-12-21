@@ -86,3 +86,37 @@ func TestRegisterDB_nuloEDiscardNaoFazemNada(t *testing.T) {
 	m.RegisterDB(func(context.Context) (metrics.DBStats, error) { return metrics.DBStats{}, nil })
 	metrics.Discard().RegisterDB(func(context.Context) (metrics.DBStats, error) { return metrics.DBStats{}, nil })
 }
+
+type filaFalsa struct {
+	len  int
+	full uint64
+}
+
+func (f *filaFalsa) Len() int          { return f.len }
+func (f *filaFalsa) FullCount() uint64 { return f.full }
+
+func TestRegisterQueue_leDaFila(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	m := metrics.New(reg)
+	q := &filaFalsa{len: 7, full: 3}
+	m.RegisterQueue(q)
+	if got := metricstest.Value(t, reg, "videocall_queue_depth"); got != 7 {
+		t.Errorf("queue_depth = %v, quero 7", got)
+	}
+	if got := metricstest.Value(t, reg, "videocall_queue_full_total"); got != 3 {
+		t.Errorf("queue_full_total = %v, quero 3", got)
+	}
+	q.len, q.full = 1, 5
+	if got := metricstest.Value(t, reg, "videocall_queue_depth"); got != 1 {
+		t.Errorf("queue_depth depois = %v, quero 1", got)
+	}
+	if got := metricstest.Value(t, reg, "videocall_queue_full_total"); got != 5 {
+		t.Errorf("queue_full_total depois = %v, quero 5", got)
+	}
+}
+
+func TestRegisterQueue_nuloEDiscardNaoFazemNada(t *testing.T) {
+	var m *metrics.Metrics
+	m.RegisterQueue(&filaFalsa{})
+	metrics.Discard().RegisterQueue(&filaFalsa{})
+}
