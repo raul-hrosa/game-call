@@ -7,7 +7,7 @@ import RoomPage from './RoomPage'
 type Session = { auth: TokenResponse; choices: JoinChoices }
 
 export default function App() {
-  if (window.location.pathname === '/admin') return <AdminPage />
+  if (window.location.pathname.replace(/\/+$/, '') === '/admin') return <AdminPage />
   return <Room />
 }
 

@@ -34,6 +34,16 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('App', () => {
+  it('/admin/ (com a barra final) também abre a área do administrador', () => {
+    window.history.pushState({}, '', '/admin/')
+    try {
+      render(<App />)
+      expect(screen.getByLabelText('Senha de administrador')).toBeInTheDocument()
+    } finally {
+      window.history.pushState({}, '', '/')
+    }
+  })
+
   it('entra na sala com a senha correta', async () => {
     respond(200, { token: 't', url: 'wss://x' })
     render(<App />)

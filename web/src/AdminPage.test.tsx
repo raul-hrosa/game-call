@@ -90,6 +90,27 @@ describe('AdminPage', () => {
     expect(within(bia).getByText('Saiu (estimado)')).toBeInTheDocument()
   })
 
+  it('Atualizar recarrega a lista desde a primeira página', async () => {
+    let calls = 0
+    route({
+      'POST /api/admin/login': () => json(200, { token: 'tok-admin' }),
+      'GET /api/admin/sessions': () => {
+        calls++
+        return json(200, {
+          sessions: calls === 1 ? [sess(1, { name: 'Ana' })] : [sess(2, { name: 'Caio' }), sess(1, { name: 'Ana' })],
+          next_before: null,
+        })
+      },
+    })
+    render(<AdminPage />)
+    await login()
+    await screen.findByText('Ana')
+    expect(screen.queryByText('Caio')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
+    expect(await screen.findByText('Caio')).toBeInTheDocument()
+    expect(screen.getAllByText('Ana')).toHaveLength(1) // recarregou, não acrescentou
+  })
+
   it('nome com HTML aparece como texto, sem criar elementos', async () => {
     route({
       'POST /api/admin/login': () => json(200, { token: 't' }),
