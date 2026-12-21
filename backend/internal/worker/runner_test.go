@@ -131,3 +131,26 @@ func TestRunner_encerramentoEsvaziaAFilaESemVazamento(t *testing.T) {
 	}
 	waitFor(t, "goroutines encerradas", func() bool { return runtime.NumGoroutine() <= before })
 }
+
+func TestQueue_lenEFullCount(t *testing.T) {
+	q := NewQueue(1)
+	if q.Len() != 0 || q.FullCount() != 0 {
+		t.Fatalf("fila nova: len=%d full=%d", q.Len(), q.FullCount())
+	}
+	if !q.Enqueue(1) || q.Len() != 1 {
+		t.Fatalf("primeiro envio: len=%d", q.Len())
+	}
+	if q.Enqueue(2) {
+		t.Fatal("fila de 1 posição aceitou o segundo")
+	}
+	if q.FullCount() != 1 {
+		t.Fatalf("FullCount = %d, quero 1", q.FullCount())
+	}
+	q.Close()
+	if q.Enqueue(3) {
+		t.Fatal("fila fechada aceitou envio")
+	}
+	if q.FullCount() != 1 {
+		t.Fatalf("fila fechada não conta como cheia: FullCount = %d", q.FullCount())
+	}
+}

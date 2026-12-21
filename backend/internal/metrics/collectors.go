@@ -61,3 +61,25 @@ func (c *dbCollector) Collect(ch chan<- prometheus.Metric) {
 	// O contador sai na mesma coleta em que o erro acontece.
 	c.errs.Collect(ch)
 }
+
+// RegisterQueue registra o tamanho da fila (medidor) e quantas vezes ela
+// estava cheia (contador), lidos da própria fila a cada coleta. Não faz nada
+// num *Metrics nulo ou criado por Discard.
+func (m *Metrics) RegisterQueue(q interface {
+	Len() int
+	FullCount() uint64
+}) {
+	if m == nil || m.reg == nil {
+		return
+	}
+	m.reg.MustRegister(
+		prometheus.NewGaugeFunc(prometheus.GaugeOpts{
+			Name: "videocall_queue_depth",
+			Help: "Ids de eventos esperando na fila em memória.",
+		}, func() float64 { return float64(q.Len()) }),
+		prometheus.NewCounterFunc(prometheus.CounterOpts{
+			Name: "videocall_queue_full_total",
+			Help: "Vezes em que a fila estava cheia e um id ficou para a varredura.",
+		}, func() float64 { return float64(q.FullCount()) }),
+	)
+}
