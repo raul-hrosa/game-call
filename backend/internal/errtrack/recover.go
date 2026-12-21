@@ -27,7 +27,6 @@ func reportPanic(v any) {
 	ev := sentry.NewEvent()
 	ev.Level = sentry.LevelFatal
 	ev.Message = "panic em segundo plano: " + fmt.Sprint(v)
-	ev.Fingerprint = []string{"panic em segundo plano"}
 	ev.Exception = []sentry.Exception{{
 		Type: "panic", Value: fmt.Sprint(v), Stacktrace: sentry.NewStacktrace(),
 	}}

@@ -89,7 +89,7 @@ Nenhum rótulo leva nome, identidade, sessão, IP ou token.
 
 ## Sentry (erros e quebras)
 
-O Sentry avisa por e-mail quando algo quebra. O backend envia *panics* (nas requisições e nas goroutines do worker e do reaper), respostas 500 que viram *panic* e **todo registro `slog` de nível `Error`** (falha de banco, worker, reaper, encerramento). O React envia exceções não tratadas, erros de renderização e falhas de conexão do LiveKit. Sem DSN **nada é enviado**: rodar local e rodar os testes nunca fala com a rede.
+O Sentry avisa por e-mail quando algo quebra. O backend envia *panics* (nas requisições e nas goroutines do worker e do reaper), toda resposta 500 (como um registro `resposta 500`, sem detalhes da requisição) e **todo registro `slog` de nível `Error`** (falha de banco, worker, reaper, encerramento). O React envia exceções não tratadas, erros de renderização e falhas de conexão do LiveKit; erros de câmera e microfone (permissão negada, sem dispositivo) **não** são enviados, ficam só no histórico do admin. Sem DSN **nada é enviado**: rodar local e rodar os testes nunca fala com a rede.
 
 **Ligar.** Crie uma conta e dois projetos no Sentry (um Go e um React; escolha a região no cadastro e confira a cota do plano gratuito) e copie o DSN de cada um:
 
@@ -98,7 +98,7 @@ O Sentry avisa por e-mail quando algo quebra. O backend envia *panics* (nas requ
 
 O e-mail de issue nova já vem ativo no Sentry. Um DSN inválido só registra `sentry desligado` no log e o servidor sobe normalmente.
 
-**O que nunca é enviado.** Nome, identidade, id de sessão, senhas, tokens, cabeçalhos `Authorization`, cookies, corpo e query das requisições, IP e usuário. No backend, os atributos do `slog` só entram no evento se a chave estiver na lista permitida (`err`, `type`, `raw_id`, `addr`, `count`, `db`); qualquer outro é descartado. Sem gravação de sessão, sem tracing e sem *breadcrumbs* (que registrariam cliques e textos).
+**O que nunca é enviado.** Nome, identidade, id de sessão, senhas, tokens, cabeçalhos `Authorization`, cookies, corpo e query das requisições, IP e usuário. Das requisições só seguem os cabeçalhos `Content-Type` e `Host`. Panics repetidos geram no máximo um evento por minuto. No backend, os atributos do `slog` só entram no evento se a chave estiver na lista permitida (`err`, `type`, `raw_id`, `addr`, `count`, `db`); qualquer outro é descartado. Sem gravação de sessão, sem tracing e sem *breadcrumbs* (que registrariam cliques e textos).
 
 **Limite.** A mesma mensagem de erro gera no máximo um evento por minuto; o seguinte traz em `suprimidos` quantos foram engolidos. Isso protege a cota quando, por exemplo, o `/readyz` falha em laço.
 

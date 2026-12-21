@@ -96,3 +96,37 @@ func TestMiddleware_preservaRotaNasMetricas(t *testing.T) {
 		t.Errorf("unmatched = %v, quero 0 (o Sentry trocou a requisição e escondeu o Pattern)", got)
 	}
 }
+
+func TestMiddleware_panicsRepetidosGeramUmEventoPorMinuto(t *testing.T) {
+	rec := errtracktest.Enable(t)
+	h := errtrack.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/outro" {
+			panic("outra falha")
+		}
+		panic("mesma falha")
+	}))
+	for i := 0; i < 50; i++ {
+		serveRecovering(h, httptest.NewRequest("GET", "/x", nil))
+	}
+	if n := len(rec.Events()); n != 1 {
+		t.Fatalf("50 panics iguais geraram %d eventos, quero 1", n)
+	}
+	serveRecovering(h, httptest.NewRequest("GET", "/outro", nil))
+	if n := len(rec.Events()); n != 2 {
+		t.Fatalf("um panic diferente deveria gerar evento próprio: %d eventos", n)
+	}
+}
+
+func TestMiddleware_eventoNaoCarregaCabecalhosDeIP(t *testing.T) {
+	rec := errtracktest.Enable(t)
+	h := errtrack.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { panic("boom") }))
+	req := httptest.NewRequest("GET", "/x", nil)
+	req.Header.Set("X-Forwarded-For", "9.9.9.9")
+	req.Header.Set("Cf-Connecting-Ip", "9.9.9.9")
+	req.Header.Set("X-Real-Ip", "9.9.9.9")
+	serveRecovering(h, req)
+	raw, _ := json.Marshal(rec.Events())
+	if strings.Contains(string(raw), "9.9.9.9") {
+		t.Errorf("o evento vazou um IP: %s", raw)
+	}
+}

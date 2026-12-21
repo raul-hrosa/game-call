@@ -2,6 +2,23 @@ import * as Sentry from '@sentry/react'
 
 let started = false
 
+// Nomes dos erros de getUserMedia: permissão negada, sem dispositivo, em uso e
+// restrição impossível. (MediaDeviceFailure.getFailure não serve: devolve
+// "Other" para qualquer Error com nome, e isso engoliria bugs de verdade.)
+const DEVICE_ERROR_NAMES = new Set([
+  'NotAllowedError',
+  'PermissionDeniedError',
+  'NotFoundError',
+  'DevicesNotFoundError',
+  'NotReadableError',
+  'TrackStartError',
+  'OverconstrainedError',
+])
+
+function isDeviceError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && DEVICE_ERROR_NAMES.has((err as { name?: string }).name ?? '')
+}
+
 type Scrubbable = {
   request?: {
     url?: string
@@ -59,8 +76,11 @@ export function initErrorReporting(dsn: string | undefined, mode: string): boole
 }
 
 // reportError envia um erro já tratado pelo app (por exemplo, falha de conexão
-// do LiveKit). Sem o SDK iniciado não faz nada.
+// do LiveKit). Sem o SDK iniciado não faz nada. Erros de câmera e microfone
+// (permissão negada, sem dispositivo, em uso) não são bugs: ficam só no
+// histórico do admin, não no Sentry.
 export function reportError(err: unknown): void {
   if (!started) return
+  if (isDeviceError(err)) return
   Sentry.captureException(err)
 }

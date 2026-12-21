@@ -107,5 +107,10 @@ func Logging(log *slog.Logger, next http.Handler) http.Handler {
 		next.ServeHTTP(sw, r)
 		log.Info("http", "method", r.Method, "path", r.URL.Path, "status", sw.status,
 			"duration_ms", time.Since(start).Milliseconds())
+		if sw.status >= http.StatusInternalServerError {
+			// Mensagem fixa e sem atributos: o log "http" acima já traz o caminho
+			// e o status, e este registro é o que o Sentry recebe.
+			log.Error("resposta 500")
+		}
 	})
 }

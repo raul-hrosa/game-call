@@ -91,4 +91,12 @@ describe('reportError', () => {
     reportError(err)
     expect(Sentry.captureException).toHaveBeenCalledWith(err)
   })
+
+  it('erros de câmera e microfone não são enviados (ficam só no histórico)', () => {
+    initErrorReporting('https://public@o1.ingest.sentry.io/2', 'test')
+    for (const name of ['NotAllowedError', 'NotFoundError', 'NotReadableError', 'OverconstrainedError']) {
+      reportError(new DOMException('dispositivo', name))
+    }
+    expect(Sentry.captureException).not.toHaveBeenCalled()
+  })
 })

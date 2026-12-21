@@ -103,3 +103,29 @@ func TestLogging_naoVazaCabecalhosNemQuery(t *testing.T) {
 		}
 	}
 }
+
+func TestLogging_resposta500VaiParaOLogComoErro(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	h := Logging(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusInternalServerError) }))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/sessions?x=SEGREDO", nil))
+	out := buf.String()
+	if !strings.Contains(out, "level=ERROR") || !strings.Contains(out, `msg="resposta 500"`) {
+		t.Errorf("um 500 deveria gerar um registro de erro, log: %s", out)
+	}
+	if strings.Contains(out, "SEGREDO") {
+		t.Errorf("log vazou a query: %s", out)
+	}
+}
+
+func TestLogging_respostasAbaixoDe500NaoViramErro(t *testing.T) {
+	for _, code := range []int{http.StatusOK, http.StatusUnauthorized, http.StatusTooManyRequests} {
+		var buf bytes.Buffer
+		log := slog.New(slog.NewTextHandler(&buf, nil))
+		h := Logging(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/x", nil))
+		if strings.Contains(buf.String(), "level=ERROR") {
+			t.Errorf("status %d não deveria ser erro: %s", code, buf.String())
+		}
+	}
+}
