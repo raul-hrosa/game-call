@@ -233,8 +233,19 @@ body {
   justify-content: space-between;
 }
 
+.admin__actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* a tabela é larga: rola na horizontal em vez de estourar a página no celular */
+.admin__scroll {
+  overflow-x: auto;
+}
+
 .admin__table {
   width: 100%;
+  min-width: 640px;
   border-collapse: collapse;
   margin: 16px 0;
   font-size: 14px;

@@ -90,6 +90,7 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
   const [openId, setOpenId] = useState<number | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  const [reloads, setReloads] = useState(0)
 
   function handleError(err: unknown) {
     if (err instanceof ApiError && err.status === 401) onExit(err.message)
@@ -108,9 +109,11 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
       .finally(() => setLoading(false))
   }
 
-  // primeira página, uma vez por token (loading já começa true)
+  // primeira página: ao entrar e a cada "Atualizar"
   useEffect(() => {
     let cancelled = false
+    setLoading(true)
+    setError('')
     fetchAdminSessions(token)
       .then((page) => {
         if (cancelled) return
@@ -122,17 +125,23 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
     return () => {
       cancelled = true
     }
-    // handleError muda a cada render; o que importa é o token
+    // handleError muda a cada render; o que importa é o token e o pedido de atualizar
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token])
+  }, [token, reloads])
 
   return (
     <main className="admin">
       <header className="admin__header">
         <h1>Histórico da sala</h1>
-        <button onClick={() => onExit('')}>Sair</button>
+        <div className="admin__actions">
+          <button onClick={() => setReloads((n) => n + 1)} disabled={loading}>
+            Atualizar
+          </button>
+          <button onClick={() => onExit('')}>Sair</button>
+        </div>
       </header>
       {error && <p role="alert">{error}</p>}
+      <div className="admin__scroll">
       <table className="admin__table">
         <thead>
           <tr>
@@ -176,6 +185,7 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
           ))}
         </tbody>
       </table>
+      </div>
       {!loading && sessions.length === 0 && !error && <p>Nenhuma sessão registrada ainda.</p>}
       {nextBefore !== null && (
         <button onClick={() => loadMore(nextBefore)} disabled={loading}>
