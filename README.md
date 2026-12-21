@@ -39,6 +39,16 @@ cd web && npm install && npm run dev
 
 Abra http://localhost:5173, digite a senha e seu nome, escolha os dispositivos e entre.
 
+## Histórico de sessões (administrador)
+
+O backend guarda quem entrou, quando e por quanto tempo, e eventos da chamada (reconexão, erro e troca de dispositivo), num SQLite local (`DB_PATH`, padrão `backend/data/videocall.db`). A lista fica em `/admin`, protegida por uma senha de administrador separada da senha da sala.
+
+Variáveis novas no `backend/.env` (veja `.env.example`): `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET` (32 caracteres ou mais) e, opcionais, `DB_PATH`, `STALE_AFTER` (sessão aberta além disso vira "timeout", padrão 12h), `QUEUE_SIZE`, `RETENTION_DAYS` (padrão 90).
+
+**Webhook do LiveKit.** Para registrar entradas e saídas o LiveKit Cloud precisa alcançar o seu servidor. No painel do projeto, em **Settings → Webhooks**, cadastre `https://<endereço público>/api/livekit/webhook`. Em desenvolvimento use um túnel para a porta 8080 (por exemplo `cloudflared tunnel --url http://localhost:8080` ou `ngrok http 8080`). Sem o webhook o histórico fica vazio.
+
+**Como funciona.** O webhook (e os eventos do navegador em `POST /api/events`) são gravados no banco antes de responder; um worker os aplica às sessões e, se o servidor cair, retoma do que ficou pendente ao subir de novo. `GET /readyz` confere o banco; `GET /healthz` só diz que o processo está vivo.
+
 ## Testes
 
 ```bash
