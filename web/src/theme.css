@@ -271,3 +271,13 @@ body {
   color: #9aa3b2;
   margin-right: 6px;
 }
+
+.app-error button {
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--lk-accent-bg);
+  color: var(--lk-accent-fg);
+  font: inherit;
+  cursor: pointer;
+}
