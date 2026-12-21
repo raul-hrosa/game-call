@@ -3,12 +3,16 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const minAdminSecretLen = 32
+const (
+	minAdminSecretLen  = 32
+	defaultMetricsAddr = "127.0.0.1:9090"
+)
 
 type Config struct {
 	LiveKitURL    string
@@ -25,10 +29,12 @@ type Config struct {
 	StaleAfter     time.Duration
 	QueueSize      int
 	RetentionDays  int
+	// MetricsAddr é onde escuta o servidor interno de /metrics e pprof; "off" o desliga.
+	MetricsAddr string
 }
 
-// Load lê a configuração usando getenv. PORT, DB_PATH, STALE_AFTER, QUEUE_SIZE
-// e RETENTION_DAYS têm padrão; as demais variáveis são obrigatórias e o erro
+// Load lê a configuração usando getenv. PORT, DB_PATH, STALE_AFTER, QUEUE_SIZE,
+// RETENTION_DAYS e METRICS_ADDR têm padrão; as demais variáveis são obrigatórias e o erro
 // lista todas as que faltam ou estão inválidas.
 func Load(getenv func(string) string) (Config, error) {
 	var missing, invalid []string
@@ -81,6 +87,14 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg.QueueSize = positiveInt(getenv, "QUEUE_SIZE", 256, &invalid)
 	cfg.RetentionDays = positiveInt(getenv, "RETENTION_DAYS", 90, &invalid)
 
+	cfg.MetricsAddr = strings.TrimSpace(getenv("METRICS_ADDR"))
+	if cfg.MetricsAddr == "" {
+		cfg.MetricsAddr = defaultMetricsAddr
+	}
+	if reason := checkMetricsAddr(cfg.MetricsAddr, cfg.Port); reason != "" {
+		invalid = append(invalid, "METRICS_ADDR ("+reason+")")
+	}
+
 	if len(missing) > 0 {
 		return Config{}, fmt.Errorf("variáveis de ambiente ausentes: %s", strings.Join(missing, ", "))
 	}
@@ -103,4 +117,25 @@ func positiveInt(getenv func(string) string, name string, def int, invalid *[]st
 		return def
 	}
 	return n
+}
+
+// checkMetricsAddr devolve o motivo de addr ser inválido, ou "" se serve. "off"
+// desliga o servidor interno. A porta não pode ser a pública: /metrics e pprof
+// ficariam expostos junto com o webhook.
+func checkMetricsAddr(addr, publicPort string) string {
+	if addr == "off" {
+		return ""
+	}
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "use host:porta, ex.: 127.0.0.1:9090, ou off"
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 1 || n > 65535 {
+		return "porta de 1 a 65535"
+	}
+	if pub, err := strconv.Atoi(publicPort); err == nil && pub == n {
+		return "não pode ser a porta pública " + publicPort
+	}
+	return ""
 }
