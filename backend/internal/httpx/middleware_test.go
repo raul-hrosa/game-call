@@ -1,8 +1,11 @@
 package httpx
 
 import (
+	"bytes"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -26,10 +29,10 @@ func TestCORS_allowedOrigin(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("preflight status %d", rec.Code)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Methods"); got != "POST, OPTIONS" {
+	if got := rec.Header().Get("Access-Control-Allow-Methods"); got != "GET, POST, OPTIONS" {
 		t.Errorf("Allow-Methods = %q", got)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Headers"); got != "Content-Type" {
+	if got := rec.Header().Get("Access-Control-Allow-Headers"); got != "Content-Type, Authorization" {
 		t.Errorf("Allow-Headers = %q", got)
 	}
 }
@@ -64,5 +67,39 @@ func TestRateLimit(t *testing.T) {
 	}
 	if c := call("5.6.7.8:5000"); c != http.StatusOK {
 		t.Errorf("outro IP: status %d, want 200", c)
+	}
+}
+
+func TestLimiter_porChave(t *testing.T) {
+	l := NewLimiter(2)
+	if !l.Allow("a") || !l.Allow("a") {
+		t.Fatal("as duas primeiras de 'a' deveriam passar")
+	}
+	if l.Allow("a") {
+		t.Error("a terceira de 'a' deveria ser recusada")
+	}
+	if !l.Allow("b") {
+		t.Error("chave 'b' é independente de 'a'")
+	}
+}
+
+func TestLogging_naoVazaCabecalhosNemQuery(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	h := Logging(log, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) }))
+	req := httptest.NewRequest(http.MethodPost, "/x?token=QUERYSECRETA", strings.NewReader("corpo-secreto"))
+	req.Header.Set("Authorization", "Bearer CABECALHOSECRETO")
+	req.RemoteAddr = "9.9.9.9:1234"
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	out := buf.String()
+	for _, want := range []string{"status=418", "path=/x", "method=POST"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("log %q deveria conter %q", out, want)
+		}
+	}
+	for _, bad := range []string{"QUERYSECRETA", "CABECALHOSECRETO", "corpo-secreto", "9.9.9.9"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("log vazou %q: %s", bad, out)
+		}
 	}
 }
