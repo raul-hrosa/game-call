@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -53,8 +54,9 @@ func newApp(t *testing.T) *app {
 	buf := &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(buf, nil))
 	q := worker.NewQueue(16)
-	reg := prometheus.NewRegistry()
+	reg := metrics.NewRegistry()
 	m := metrics.New(reg)
+	registerMetrics(m, st, q)
 	return &app{h: newServer(testCfg(), st, q, log, m), st: st, q: q, buf: buf, reg: reg}
 }
 
@@ -242,5 +244,109 @@ func TestNewServer_contaRequisicoesPorRota(t *testing.T) {
 	// O id da sessão não pode virar rótulo: a rota é o padrão do mux.
 	if got := metricstest.Value(t, a.reg, "videocall_http_requests_total", "route", "/api/admin/sessions/{id}/events", "code", "401"); got != 1 {
 		t.Errorf("rota com {id} = %v, quero 1 em 401", got)
+	}
+}
+
+func TestIsLoopbackAddr(t *testing.T) {
+	cases := map[string]bool{
+		"127.0.0.1:9090": true,
+		"[::1]:9090":     true,
+		"localhost:9090": true,
+		":9090":          false,
+		"0.0.0.0:9090":   false,
+		"[::]:9090":      false,
+		"192.168.0.5:90": false,
+		"10.0.0.1:9090":  false,
+		"sem-porta":      false,
+		"":               false,
+	}
+	for addr, want := range cases {
+		if got := isLoopbackAddr(addr); got != want {
+			t.Errorf("isLoopbackAddr(%q) = %v, quero %v", addr, got, want)
+		}
+	}
+}
+
+func TestServeInternal_portaOcupadaSoRegistraErro(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	buf := &bytes.Buffer{}
+	log := slog.New(slog.NewTextHandler(buf, nil))
+	srv := &http.Server{Addr: busy.Addr().String(), Handler: http.NotFoundHandler()}
+	serveInternal(srv, log) // deve voltar sem panic e sem encerrar o processo
+	if !strings.Contains(buf.String(), "métricas") || !strings.Contains(buf.String(), "level=ERROR") {
+		t.Fatalf("esperava um erro registrado no log, mas o log é: %q", buf.String())
+	}
+}
+
+func TestServeInternal_fechamentoNormalNaoEErro(t *testing.T) {
+	buf := &bytes.Buffer{}
+	log := slog.New(slog.NewTextHandler(buf, nil))
+	srv := &http.Server{Addr: "127.0.0.1:0", Handler: http.NotFoundHandler()}
+	done := make(chan struct{})
+	go func() { serveInternal(srv, log); close(done) }()
+	time.Sleep(50 * time.Millisecond)
+	srv.Close()
+	<-done
+	if buf.Len() != 0 {
+		t.Fatalf("fechar o servidor não é erro, mas o log tem: %q", buf.String())
+	}
+}
+
+func TestNewServer_publicoNaoServeMetricsNemPprof(t *testing.T) {
+	a := newApp(t)
+	for _, path := range []string{"/metrics", "/debug/pprof/", "/debug/pprof/heap", "/debug/pprof/profile"} {
+		if rec := a.do("GET", path, "", ""); rec.Code != http.StatusNotFound {
+			t.Errorf("%s no servidor público: status %d, quero 404", path, rec.Code)
+		}
+	}
+}
+
+func TestMetricas_pontaAPontaSemDadosSensiveis(t *testing.T) {
+	a := newApp(t)
+	cfg := testCfg()
+	joined := time.Now().Add(-time.Minute).Truncate(time.Second)
+	ev := &livekit.WebhookEvent{
+		Event: "participant_joined", Id: "e1", CreatedAt: joined.Unix(), Room: &livekit.Room{Name: cfg.RoomName},
+		Participant: &livekit.ParticipantInfo{Sid: "PA_secreto1", Identity: "Rafa-ab12", Name: "Rafa", JoinedAtMs: joined.UnixMilli()},
+	}
+	rec := httptest.NewRecorder()
+	a.h.ServeHTTP(rec, signedWebhook(t, cfg, ev))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("webhook: status %d", rec.Code)
+	}
+	roomTok, _ := auth.NewAccessToken(cfg.APIKey, cfg.APISecret).
+		SetVideoGrant(&auth.VideoGrant{RoomJoin: true, Room: cfg.RoomName}).SetIdentity("Rafa-ab12").ToJWT()
+	body := fmt.Sprintf(`{"events":[{"id":"b1","type":"media_error","at":%d,"detail":{"kind":"camera"}}]}`, time.Now().UnixMilli())
+	if r := a.do("POST", "/api/events", roomTok, body); r.Code != http.StatusAccepted {
+		t.Fatalf("events: status %d", r.Code)
+	}
+	a.do("POST", "/api/admin/login", "", `{"password":"senha-admin"}`)
+
+	scrape := httptest.NewRecorder()
+	metrics.NewInternalHandler(a.reg).ServeHTTP(scrape, httptest.NewRequest("GET", "/metrics", nil))
+	out := scrape.Body.String()
+
+	for _, want := range []string{
+		`videocall_webhook_events_total{result="stored",type="participant_joined"} 1`,
+		`videocall_browser_events_total{result="stored",type="media_error"} 1`,
+		`videocall_admin_logins_total{result="success"} 1`,
+		`videocall_http_requests_total{code="202",method="POST",route="/api/events"} 1`,
+		"videocall_outbox_pending 2", // ninguém está processando: os dois eventos seguem pendentes
+		"videocall_sessions_open 0",
+		"videocall_queue_depth 2",
+		"go_goroutines",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("a saída não contém %q", want)
+		}
+	}
+	for _, secret := range []string{"Rafa", "ab12", "PA_secreto1", roomTok, "senha-admin", cfg.APISecret, cfg.RoomPassword} {
+		if strings.Contains(out, secret) {
+			t.Errorf("a saída de /metrics vazou %q", secret)
+		}
 	}
 }

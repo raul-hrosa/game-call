@@ -3,7 +3,9 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -73,6 +75,47 @@ func newServer(cfg config.Config, st *store.Store, q *worker.Queue, log *slog.Lo
 	return httpx.Logging(log, metrics.HTTP(m, mux))
 }
 
+// registerMetrics liga ao registro as métricas lidas na hora da coleta: o
+// tamanho da fila e as estatísticas do banco (uma consulta por coleta).
+func registerMetrics(m *metrics.Metrics, st *store.Store, q *worker.Queue) {
+	m.RegisterQueue(q)
+	m.RegisterDB(func(ctx context.Context) (metrics.DBStats, error) {
+		s, err := st.Stats(ctx)
+		if err != nil {
+			return metrics.DBStats{}, err
+		}
+		var age time.Duration
+		if s.OldestPendingAt != nil {
+			if age = time.Since(*s.OldestPendingAt); age < 0 {
+				age = 0
+			}
+		}
+		return metrics.DBStats{Pending: s.Pending, OldestPendingAge: age, OpenSessions: s.OpenSessions}, nil
+	})
+}
+
+// isLoopbackAddr diz se addr (host:porta) só aceita conexões da própria máquina.
+// ":9090" e "0.0.0.0:9090" escutam em todas as interfaces, então não contam.
+func isLoopbackAddr(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil || host == "" {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+// serveInternal roda o servidor interno de métricas. Se a porta estiver
+// ocupada, só registra o erro: o servidor principal segue de pé.
+func serveInternal(srv *http.Server, log *slog.Logger) {
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("servidor interno de métricas parou", "addr", srv.Addr, "err", err)
+	}
+}
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	slog.SetDefault(log)
@@ -93,7 +136,9 @@ func main() {
 	// servidor HTTP parou de aceitar, para esvaziar a fila antes de fechar o banco.
 	bgCtx, stopBackground := context.WithCancel(context.Background())
 	queue := worker.NewQueue(cfg.QueueSize)
-	m := metrics.New(metrics.NewRegistry())
+	reg := metrics.NewRegistry()
+	m := metrics.New(reg)
+	registerMetrics(m, st, queue)
 	runner := &worker.Runner{
 		Store: st, Queue: queue, SweepEvery: 30 * time.Second, Log: log,
 		Proc: &worker.Processor{Store: st, Log: log, Metrics: m},
@@ -118,6 +163,21 @@ func main() {
 	go func() { serveErr <- srv.ListenAndServe() }()
 	log.Info("ouvindo", "addr", srv.Addr, "room", cfg.RoomName, "db", cfg.DBPath)
 
+	// /metrics e pprof ficam num servidor à parte, em loopback: a porta pública
+	// atende o túnel do webhook e não pode expô-los.
+	var internal *http.Server
+	if cfg.MetricsAddr != "off" {
+		if !isLoopbackAddr(cfg.MetricsAddr) {
+			log.Warn("METRICS_ADDR fora do loopback: /metrics e pprof ficam acessíveis pela rede", "addr", cfg.MetricsAddr)
+		}
+		internal = &http.Server{
+			Addr: cfg.MetricsAddr, Handler: metrics.NewInternalHandler(reg),
+			ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 2 * time.Minute, IdleTimeout: 60 * time.Second,
+		}
+		go serveInternal(internal, log)
+		log.Info("métricas e pprof", "addr", cfg.MetricsAddr)
+	}
+
 	select {
 	case <-sigCtx.Done():
 		log.Info("encerrando")
@@ -129,6 +189,11 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Error("encerrar servidor", "err", err)
+	}
+	if internal != nil {
+		if err := internal.Shutdown(shutdownCtx); err != nil {
+			log.Error("encerrar servidor interno", "err", err)
+		}
 	}
 	stopBackground() // agora a fila é esvaziada
 	bg.Wait()
