@@ -87,6 +87,25 @@ Métricas do projeto (prefixo `videocall_`; além delas saem as do Go e do proce
 
 Nenhum rótulo leva nome, identidade, sessão, IP ou token.
 
+## Sentry (erros e quebras)
+
+O Sentry avisa por e-mail quando algo quebra. O backend envia *panics* (nas requisições e nas goroutines do worker e do reaper), respostas 500 que viram *panic* e **todo registro `slog` de nível `Error`** (falha de banco, worker, reaper, encerramento). O React envia exceções não tratadas, erros de renderização e falhas de conexão do LiveKit. Sem DSN **nada é enviado**: rodar local e rodar os testes nunca fala com a rede.
+
+**Ligar.** Crie uma conta e dois projetos no Sentry (um Go e um React; escolha a região no cadastro e confira a cota do plano gratuito) e copie o DSN de cada um:
+
+- backend: `SENTRY_DSN` e, opcional, `SENTRY_ENVIRONMENT` (padrão `development`) no `backend/.env`;
+- frontend: `VITE_SENTRY_DSN` no ambiente do `npm run build` (ou num `web/.env.local` em desenvolvimento).
+
+O e-mail de issue nova já vem ativo no Sentry. Um DSN inválido só registra `sentry desligado` no log e o servidor sobe normalmente.
+
+**O que nunca é enviado.** Nome, identidade, id de sessão, senhas, tokens, cabeçalhos `Authorization`, cookies, corpo e query das requisições, IP e usuário. No backend, os atributos do `slog` só entram no evento se a chave estiver na lista permitida (`err`, `type`, `raw_id`, `addr`, `count`, `db`); qualquer outro é descartado. Sem gravação de sessão, sem tracing e sem *breadcrumbs* (que registrariam cliques e textos).
+
+**Limite.** A mesma mensagem de erro gera no máximo um evento por minuto; o seguinte traz em `suprimidos` quantos foram engolidos. Isso protege a cota quando, por exemplo, o `/readyz` falha em laço.
+
+**Limitações.** As pilhas do React em produção aparecem minificadas (não há envio de *source maps* nesta fase). Erros de configuração, que acontecem antes de o DSN ser lido, não são enviados.
+
+**Conferir que funciona** (com um DSN de teste): suba o backend com `DB_PATH` apontando para um caminho inválido (por exemplo `/proc/x/y.db`); o erro "abrir banco" deve chegar ao Sentry e ao e-mail, sem nome nem identidade.
+
 ## Testes
 
 ```bash
