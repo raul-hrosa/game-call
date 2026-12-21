@@ -72,12 +72,15 @@ func (s *Store) ListSessionEvents(ctx context.Context, sessionID int64) ([]Sessi
 	return out, rows.Err()
 }
 
-// CloseStale fecha, com end_reason "timeout" e left_at = now, as sessões abertas
-// que entraram antes de joinedBefore. Devolve quantas fechou.
-func (s *Store) CloseStale(ctx context.Context, joinedBefore, now time.Time) (int64, error) {
+// CloseStale fecha, com end_reason "timeout", as sessões abertas que entraram
+// antes de joinedBefore. A saída gravada é a do último evento conhecido da
+// sessão (ou a entrada, se não há nenhum), e não a hora da varredura: assim uma
+// sessão presa não parece ter durado as 12 horas do limite. Devolve quantas fechou.
+func (s *Store) CloseStale(ctx context.Context, joinedBefore time.Time) (int64, error) {
 	res, err := s.db.ExecContext(ctx, `
-		UPDATE sessions SET left_at = ?, end_reason = 'timeout'
-		WHERE left_at IS NULL AND joined_at < ?`, now.UnixMilli(), joinedBefore.UnixMilli())
+		UPDATE sessions SET end_reason = 'timeout', left_at = MAX(joined_at,
+		  COALESCE((SELECT MAX(occurred_at) FROM session_events WHERE session_id = sessions.id), 0))
+		WHERE left_at IS NULL AND joined_at < ?`, joinedBefore.UnixMilli())
 	if err != nil {
 		return 0, err
 	}

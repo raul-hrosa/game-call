@@ -66,20 +66,31 @@ func TestListSessionEvents_ordemECorreto(t *testing.T) {
 func TestCloseStale(t *testing.T) {
 	s := openTemp(t)
 	ctx := context.Background()
-	old := mustJoin(t, s, "PA_1", "a", t0)
+	comEvento := mustJoin(t, s, "PA_1", "a", t0)
+	semEvento := mustJoin(t, s, "PA_3", "c", t0.Add(time.Minute))
 	mustJoin(t, s, "PA_2", "b", t0.Add(10*time.Hour))
+	lastEvent := t0.Add(40 * time.Minute)
+	if err := s.InTx(ctx, func(tx *Tx) error {
+		return tx.InsertSessionEvent(ctx, SessionEvent{SessionID: &comEvento, Type: "reconnected", OccurredAt: lastEvent, Detail: []byte(`{}`)})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	now := t0.Add(13 * time.Hour)
-	n, err := s.CloseStale(ctx, now.Add(-12*time.Hour), now)
-	if err != nil || n != 1 {
+	n, err := s.CloseStale(ctx, now.Add(-12*time.Hour))
+	if err != nil || n != 2 {
 		t.Fatalf("n=%d err=%v", n, err)
 	}
-	var left int64
-	var reason string
-	s.db.QueryRow(`SELECT left_at, end_reason FROM sessions WHERE id = ?`, old).Scan(&left, &reason)
-	if reason != "timeout" || left != now.UnixMilli() {
-		t.Fatalf("left=%d reason=%q", left, reason)
+	// a saída é a do último evento conhecido (ou a entrada), nunca "agora": senão
+	// uma sessão presa pareceria ter durado as 12 horas do limite.
+	for id, want := range map[int64]time.Time{comEvento: lastEvent, semEvento: t0.Add(time.Minute)} {
+		var left int64
+		var reason string
+		s.db.QueryRow(`SELECT left_at, end_reason FROM sessions WHERE id = ?`, id).Scan(&left, &reason)
+		if reason != "timeout" || left != want.UnixMilli() {
+			t.Fatalf("sessão %d: left=%d reason=%q, queria left=%d", id, left, reason, want.UnixMilli())
+		}
 	}
-	if n, _ := s.CloseStale(ctx, now.Add(-12*time.Hour), now); n != 0 {
+	if n, _ := s.CloseStale(ctx, now.Add(-12*time.Hour)); n != 0 {
 		t.Fatalf("segunda passada fechou %d", n)
 	}
 }
