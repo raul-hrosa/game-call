@@ -81,8 +81,8 @@ Métricas do projeto (prefixo `videocall_`; além delas saem as do Go e do proce
 | `webhook_events_total{type,result}` | Webhooks do LiveKit: `stored`, `duplicate`, `ignored`, `rejected` (assinatura inválida) |
 | `browser_events_total{type,result}` e `browser_batches_rejected_total{reason}` | Eventos do navegador gravados ou repetidos; lotes recusados (`auth`, `rate_limited`, `invalid`) |
 | `events_applied_total{type,result}` e `event_apply_duration_seconds` | O que o worker fez: `applied`, `waiting`, `orphaned`, `ignored`, `error`, e quanto demorou |
-| `queue_depth` e `queue_full_total` | Tamanho da fila em memória e quantas vezes ela estava cheia |
-| `outbox_pending` e `outbox_oldest_pending_age_seconds` | Eventos gravados e ainda não processados, e a idade do mais antigo (subindo = worker parado) |
+| `queue_depth` e `queue_full_total` | Tamanho da fila em memória e quantas vezes um id não coube nela (na chegada do evento ou na varredura) e ficou para a próxima varredura |
+| `outbox_pending` e `outbox_oldest_pending_age_seconds` | Eventos gravados e ainda não processados, e a idade do mais antigo. Eventos do navegador esperam a sessão por até cerca de 3 min sem problema, então só uma idade que passa disso e continua subindo indica worker parado |
 | `sessions_open` | Pessoas online agora |
 | `sessions_timed_out_total` e `purged_sessions_total` | Sessões fechadas por timeout (webhook de saída perdido) e apagadas pela retenção |
 | `reconcile_runs_total{result}`, `reconcile_sessions_closed_total` e `reconcile_last_success_timestamp_seconds` | Passadas da reconciliação (`ok` ou `error`), sessões que ela fechou e quando foi a última passada sem erro (se parar de avançar, a consulta ao LiveKit está falhando) |

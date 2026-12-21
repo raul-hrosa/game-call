@@ -87,6 +87,27 @@ func TestNew_valoresEmCadaMetodo(t *testing.T) {
 	}
 }
 
+// Um contador só nasce no primeiro Inc: o Prometheus não vê o salto de "ausente"
+// para 1, então increase() perderia o primeiro erro depois de um reinício. As
+// séries de erro e de recusa já existem, com 0, desde o começo.
+func TestNew_seriesDeErroNascemComZero(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	metrics.New(reg)
+	for name, want := range map[string]int{
+		"videocall_reconcile_runs_total":           2,  // ok, error
+		"videocall_admin_logins_total":             2,  // success, failure
+		"videocall_browser_batches_rejected_total": 3,  // auth, rate_limited, invalid
+		"videocall_events_applied_total":           45, // 9 tipos x 5 resultados
+	} {
+		if got := metricstest.SeriesCount(t, reg, name); got != want {
+			t.Errorf("%s: %d séries, quero %d", name, got, want)
+		}
+		if got := metricstest.Value(t, reg, name); got != 0 {
+			t.Errorf("%s: soma %v, quero 0", name, got)
+		}
+	}
+}
+
 func TestNew_doisRegistrosIndependentes(t *testing.T) {
 	a, b := prometheus.NewRegistry(), prometheus.NewRegistry()
 	ma, mb := metrics.New(a), metrics.New(b)

@@ -110,6 +110,35 @@ func Discard() *Metrics {
 }
 
 func build(reg prometheus.Registerer, f promauto.Factory) *Metrics {
+	m := newMetrics(reg, f)
+	m.initSeries()
+	return m
+}
+
+// initSeries cria, com zero, as séries de rótulos conhecidos que contam erros e
+// recusas, para o Prometheus enxergar o primeiro incremento (ver o teste).
+func (m *Metrics) initSeries() {
+	for _, r := range []string{"ok", ResultError} {
+		m.reconcileRuns.WithLabelValues(r)
+	}
+	for _, r := range []string{ResultSuccess, ResultFailure} {
+		m.adminLogins.WithLabelValues(r)
+	}
+	for _, r := range []string{ReasonAuth, ReasonRateLimited, ReasonInvalid} {
+		m.browserRejected.WithLabelValues(r)
+	}
+	types := []string{otherLabel}
+	for t := range knownTypes {
+		types = append(types, t)
+	}
+	for _, t := range types {
+		for _, r := range []string{ResultApplied, ResultWaiting, ResultOrphaned, ResultIgnored, ResultError} {
+			m.eventsApplied.WithLabelValues(t, r)
+		}
+	}
+}
+
+func newMetrics(reg prometheus.Registerer, f promauto.Factory) *Metrics {
 	return &Metrics{
 		reg: reg,
 		httpRequests: f.NewCounterVec(prometheus.CounterOpts{
