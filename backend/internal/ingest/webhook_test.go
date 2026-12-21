@@ -92,7 +92,7 @@ func rawCount(t *testing.T, st *store.Store) int {
 
 func TestWebhook_assinaturaInvalida(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	rec := serve(h, signedReq(t, cfg.APIKey, "outro-segredo-outro-segredo-123456", lkEvent("e1", "participant_joined", "sala", "PA_1", "Rafa-1")))
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d, queria 401", rec.Code)
@@ -104,7 +104,7 @@ func TestWebhook_assinaturaInvalida(t *testing.T) {
 
 func TestWebhook_semAssinatura(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/livekit/webhook", bytes.NewReader([]byte(`{"event":"participant_joined"}`)))
 	if rec := serve(h, req); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d, queria 401", rec.Code)
@@ -113,7 +113,7 @@ func TestWebhook_semAssinatura(t *testing.T) {
 
 func TestWebhook_joinedGravaEEnfileira(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	rec := serve(h, signedReq(t, cfg.APIKey, cfg.APISecret, lkEvent("evt-1", "participant_joined", "sala", "PA_1", "Rafa-1")))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
@@ -141,7 +141,7 @@ func TestWebhook_joinedGravaEEnfileira(t *testing.T) {
 
 func TestWebhook_reenvioNaoDuplica(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	for i := 0; i < 2; i++ {
 		rec := serve(h, signedReq(t, cfg.APIKey, cfg.APISecret, lkEvent("evt-1", "participant_left", "sala", "PA_1", "Rafa-1")))
 		if rec.Code != http.StatusOK {
@@ -158,7 +158,7 @@ func TestWebhook_reenvioNaoDuplica(t *testing.T) {
 
 func TestWebhook_outraSalaEIgnoradaComOk(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	rec := serve(h, signedReq(t, cfg.APIKey, cfg.APISecret, lkEvent("e", "participant_joined", "outra-sala", "PA_1", "x-1")))
 	if rec.Code != http.StatusOK || rawCount(t, st) != 0 || len(q.ids) != 0 {
 		t.Fatalf("status %d, linhas %d", rec.Code, rawCount(t, st))
@@ -167,7 +167,7 @@ func TestWebhook_outraSalaEIgnoradaComOk(t *testing.T) {
 
 func TestWebhook_tipoIgnorado(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	for _, typ := range []string{"track_published", "room_started", "egress_ended"} {
 		rec := serve(h, signedReq(t, cfg.APIKey, cfg.APISecret, lkEvent("e-"+typ, typ, "sala", "PA_1", "x-1")))
 		if rec.Code != http.StatusOK {
@@ -181,7 +181,7 @@ func TestWebhook_tipoIgnorado(t *testing.T) {
 
 func TestWebhook_semParticipanteEIgnorado(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	ev := lkEvent("e", "participant_joined", "sala", "PA_1", "x-1")
 	ev.Participant = nil
 	rec := serve(h, signedReq(t, cfg.APIKey, cfg.APISecret, ev))
@@ -192,7 +192,7 @@ func TestWebhook_semParticipanteEIgnorado(t *testing.T) {
 
 func TestWebhook_metodoErrado(t *testing.T) {
 	cfg, st := testCfg(), openStore(t)
-	h := NewWebhookHandler(cfg, st, &fakeQ{}, slog.Default())
+	h := NewWebhookHandler(cfg, st, &fakeQ{}, slog.Default(), nil)
 	rec := serve(h, httptest.NewRequest(http.MethodGet, "/api/livekit/webhook", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("status %d, queria 405", rec.Code)
@@ -201,7 +201,7 @@ func TestWebhook_metodoErrado(t *testing.T) {
 
 func TestWebhook_corpoGrandeERecusado(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewWebhookHandler(cfg, st, q, slog.Default())
+	h := NewWebhookHandler(cfg, st, q, slog.Default(), nil)
 	req := httptest.NewRequest(http.MethodPost, "/api/livekit/webhook", bytes.NewReader(bytes.Repeat([]byte("x"), 200<<10)))
 	req.Header.Set("Authorization", "qualquer")
 	if rec := serve(h, req); rec.Code == http.StatusOK {

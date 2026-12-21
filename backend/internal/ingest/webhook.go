@@ -13,6 +13,7 @@ import (
 	"github.com/livekit/protocol/webhook"
 
 	"videocall/internal/config"
+	"videocall/internal/metrics"
 	"videocall/internal/store"
 )
 
@@ -31,7 +32,7 @@ var livekitTypes = map[string]bool{
 // NewWebhookHandler devolve o handler de POST /api/livekit/webhook. A
 // autenticação é a assinatura do LiveKit; por isso o endpoint não tem CORS.
 // Se o banco falhar responde 500, para o LiveKit tentar de novo.
-func NewWebhookHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.Logger) http.Handler {
+func NewWebhookHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.Logger, m *metrics.Metrics) http.Handler {
 	keys := auth.NewSimpleKeyProvider(cfg.APIKey, cfg.APISecret)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -42,11 +43,13 @@ func NewWebhookHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog
 		ev, err := webhook.ReceiveWebhookEvent(r, keys)
 		if err != nil {
 			log.Warn("webhook recusado", "err", err)
+			m.WebhookEvent("", metrics.ResultRejected) // sem assinatura válida o tipo não é confiável
 			http.Error(w, "assinatura inválida", http.StatusUnauthorized)
 			return
 		}
 		p := ev.GetParticipant()
 		if !livekitTypes[ev.GetEvent()] || ev.GetRoom().GetName() != cfg.RoomName || p == nil {
+			m.WebhookEvent(ev.GetEvent(), metrics.ResultIgnored)
 			w.WriteHeader(http.StatusOK) // não é para nós; 200 evita reenvio
 			return
 		}
@@ -77,7 +80,10 @@ func NewWebhookHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog
 			return
 		}
 		if inserted {
+			m.WebhookEvent(ev.GetEvent(), metrics.ResultStored)
 			q.Enqueue(id) // se a fila estiver cheia, a varredura pega depois
+		} else {
+			m.WebhookEvent(ev.GetEvent(), metrics.ResultDuplicate)
 		}
 		w.WriteHeader(http.StatusOK)
 	})

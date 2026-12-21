@@ -59,7 +59,7 @@ func batch(evs ...string) string { return `{"events":[` + strings.Join(evs, ",")
 func nowMs() int64 { return time.Now().UnixMilli() }
 
 func TestEvents_semToken(t *testing.T) {
-	h := NewEventsHandler(testCfg(), openStore(t), &fakeQ{}, slog.Default())
+	h := NewEventsHandler(testCfg(), openStore(t), &fakeQ{}, slog.Default(), nil)
 	if rec := postEvents(h, "", batch(evJSON("1", "reconnected", nowMs(), `{}`))); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d, queria 401", rec.Code)
 	}
@@ -67,7 +67,7 @@ func TestEvents_semToken(t *testing.T) {
 
 func TestEvents_tokenInvalidoExpiradoEDeOutroSegredo(t *testing.T) {
 	cfg := testCfg()
-	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default(), nil)
 	body := batch(evJSON("1", "reconnected", nowMs(), `{}`))
 	cases := map[string]string{
 		"lixo":            "isto-nao-e-um-jwt",
@@ -83,7 +83,7 @@ func TestEvents_tokenInvalidoExpiradoEDeOutroSegredo(t *testing.T) {
 
 func TestEvents_tokenAssinadoAMaoComValidadeFuturaPassa(t *testing.T) {
 	cfg := testCfg()
-	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default(), nil)
 	tok := handSignedToken(t, cfg.RoomName, "Rafa-1", cfg.APISecret, time.Now().Add(time.Hour))
 	if rec := postEvents(h, tok, batch(evJSON("1", "reconnected", nowMs(), `{}`))); rec.Code != http.StatusAccepted {
 		t.Fatalf("status %d, queria 202 (o helper só difere no exp)", rec.Code)
@@ -92,7 +92,7 @@ func TestEvents_tokenAssinadoAMaoComValidadeFuturaPassa(t *testing.T) {
 
 func TestEvents_tokenDeAdminNaoServe(t *testing.T) {
 	cfg := testCfg()
-	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default(), nil)
 	adm, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"role": "admin", "exp": time.Now().Add(time.Hour).Unix(),
 	}).SignedString([]byte("0123456789abcdef0123456789abcdef"))
@@ -106,7 +106,7 @@ func TestEvents_tokenDeAdminNaoServe(t *testing.T) {
 
 func TestEvents_tokenDeOutraSala(t *testing.T) {
 	cfg := testCfg()
-	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default(), nil)
 	tok := roomToken(t, "outra-sala", "Rafa-1", time.Hour, cfg.APISecret)
 	if rec := postEvents(h, tok, batch(evJSON("1", "reconnected", nowMs(), `{}`))); rec.Code != http.StatusForbidden {
 		t.Fatalf("status %d, queria 403", rec.Code)
@@ -116,7 +116,7 @@ func TestEvents_tokenDeOutraSala(t *testing.T) {
 func TestEvents_validacoesDoCorpo(t *testing.T) {
 	cfg := testCfg()
 	st := openStore(t)
-	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default(), nil)
 	tok := roomToken(t, cfg.RoomName, "Rafa-1", time.Hour, cfg.APISecret)
 	big := `{"x":"` + strings.Repeat("a", 600) + `"}`
 	var many []string
@@ -145,7 +145,7 @@ func TestEvents_validacoesDoCorpo(t *testing.T) {
 
 func TestEvents_ok(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewEventsHandler(cfg, st, q, slog.Default())
+	h := NewEventsHandler(cfg, st, q, slog.Default(), nil)
 	tok := roomToken(t, cfg.RoomName, "Rafa-ab12", time.Hour, cfg.APISecret)
 	at := nowMs() - 1000
 	rec := postEvents(h, tok, batch(
@@ -169,7 +169,7 @@ func TestEvents_ok(t *testing.T) {
 
 func TestEvents_identidadeVemDoTokenNaoDoCorpo(t *testing.T) {
 	cfg, st := testCfg(), openStore(t)
-	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default(), nil)
 	tok := roomToken(t, cfg.RoomName, "Rafa-ab12", time.Hour, cfg.APISecret)
 	body := `{"events":[{"id":"1","type":"reconnected","at":1,"identity":"Outro-ff","detail":{}}]}`
 	if rec := postEvents(h, tok, body); rec.Code != http.StatusAccepted {
@@ -183,7 +183,7 @@ func TestEvents_identidadeVemDoTokenNaoDoCorpo(t *testing.T) {
 
 func TestEvents_reenvioNaoDuplica(t *testing.T) {
 	cfg, st, q := testCfg(), openStore(t), &fakeQ{}
-	h := NewEventsHandler(cfg, st, q, slog.Default())
+	h := NewEventsHandler(cfg, st, q, slog.Default(), nil)
 	tok := roomToken(t, cfg.RoomName, "Rafa-1", time.Hour, cfg.APISecret)
 	body := batch(evJSON("e1", "reconnected", nowMs(), `{}`))
 	for i := 0; i < 2; i++ {
@@ -198,7 +198,7 @@ func TestEvents_reenvioNaoDuplica(t *testing.T) {
 
 func TestEvents_relogioMalucoUsaHoraDoServidor(t *testing.T) {
 	cfg, st := testCfg(), openStore(t)
-	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default(), nil)
 	tok := roomToken(t, cfg.RoomName, "Rafa-1", time.Hour, cfg.APISecret)
 	before := time.Now()
 	postEvents(h, tok, batch(evJSON("e1", "reconnected", 5, `{}`)))
@@ -210,7 +210,7 @@ func TestEvents_relogioMalucoUsaHoraDoServidor(t *testing.T) {
 
 func TestEvents_limitePorIdentidade(t *testing.T) {
 	cfg, st := testCfg(), openStore(t)
-	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default())
+	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default(), nil)
 	rafa := roomToken(t, cfg.RoomName, "Rafa-1", time.Hour, cfg.APISecret)
 	ana := roomToken(t, cfg.RoomName, "Ana-1", time.Hour, cfg.APISecret)
 	// O limitador é um balde de 120 fichas que reabastece 2 por segundo. Em vez de
@@ -240,7 +240,7 @@ func TestEvents_limitePorIdentidade(t *testing.T) {
 }
 
 func TestEvents_metodoErrado(t *testing.T) {
-	h := NewEventsHandler(testCfg(), openStore(t), &fakeQ{}, slog.Default())
+	h := NewEventsHandler(testCfg(), openStore(t), &fakeQ{}, slog.Default(), nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/events", nil))
 	if rec.Code != http.StatusMethodNotAllowed {

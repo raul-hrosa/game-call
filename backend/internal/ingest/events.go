@@ -12,6 +12,7 @@ import (
 
 	"videocall/internal/config"
 	"videocall/internal/httpx"
+	"videocall/internal/metrics"
 	"videocall/internal/store"
 )
 
@@ -46,7 +47,7 @@ type eventsRequest struct {
 // NewEventsHandler devolve o handler de POST /api/events. A credencial é o
 // mesmo token de sala que o /api/token emitiu; a identidade vem dele, nunca do
 // corpo. O lote é validado inteiro antes de gravar qualquer evento.
-func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.Logger) http.Handler {
+func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.Logger, m *metrics.Metrics) http.Handler {
 	limiter := httpx.NewLimiter(eventsPerMinute)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -55,10 +56,12 @@ func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.
 		}
 		identity, status := identityFromToken(cfg, r)
 		if status != 0 {
+			m.BrowserBatchRejected(metrics.ReasonAuth)
 			writeError(w, status, "Token inválido.")
 			return
 		}
 		if !limiter.Allow(identity) {
+			m.BrowserBatchRejected(metrics.ReasonRateLimited)
 			writeError(w, http.StatusTooManyRequests, "Muitos eventos. Aguarde um minuto.")
 			return
 		}
@@ -66,10 +69,12 @@ func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.
 		r.Body = http.MaxBytesReader(w, r.Body, maxEventsBody)
 		var req eventsRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			m.BrowserBatchRejected(metrics.ReasonInvalid)
 			writeError(w, http.StatusBadRequest, "Requisição inválida.")
 			return
 		}
 		if len(req.Events) == 0 || len(req.Events) > maxBatch {
+			m.BrowserBatchRejected(metrics.ReasonInvalid)
 			writeError(w, http.StatusBadRequest, "O lote deve ter de 1 a 20 eventos.")
 			return
 		}
@@ -82,6 +87,7 @@ func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.
 			}
 			if e.ID == "" || len(e.ID) > maxIDLen || !browserTypes[e.Type] ||
 				len(detail) > maxDetailBytes || detail[0] != '{' {
+				m.BrowserBatchRejected(metrics.ReasonInvalid)
 				writeError(w, http.StatusBadRequest, "Evento inválido.")
 				return
 			}
@@ -102,7 +108,10 @@ func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.
 				return
 			}
 			if inserted {
+				m.BrowserEvent(raw.Type, metrics.ResultStored)
 				q.Enqueue(id)
+			} else {
+				m.BrowserEvent(raw.Type, metrics.ResultDuplicate)
 			}
 		}
 		w.WriteHeader(http.StatusAccepted)
