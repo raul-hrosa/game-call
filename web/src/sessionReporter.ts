@@ -4,7 +4,8 @@ type EventType = ClientEvent['type']
 
 export type Reporter = {
   track(type: EventType, detail?: Record<string, string>): void
-  flush(): Promise<void>
+  /** final: a página está saindo, então o último valor de qualidade não espera os 10 s. */
+  flush(opts?: { final?: boolean }): Promise<void>
   stop(): void
 }
 
@@ -39,21 +40,21 @@ export function createReporter({ send, now, newId, flushEvery = 5000, maxBatch =
     queue.push({ id: newId(), type, at: now(), detail })
   }
 
-  function releaseQuality() {
+  function releaseQuality(final = false) {
     if (pendingQuality === undefined) return
     if (pendingQuality === lastQuality) {
       pendingQuality = undefined
       return
     }
-    if (now() - lastQualityAt < QUALITY_MIN_GAP) return
+    if (!final && now() - lastQualityAt < QUALITY_MIN_GAP) return
     push('connection_quality', { quality: pendingQuality })
     lastQuality = pendingQuality
     lastQualityAt = now()
     pendingQuality = undefined
   }
 
-  async function flush() {
-    releaseQuality()
+  async function flush({ final = false }: { final?: boolean } = {}) {
+    releaseQuality(final)
     if (queue.length === 0) return
     const batch = queue
     queue = []

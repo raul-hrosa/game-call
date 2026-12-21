@@ -55,6 +55,28 @@ export function bindRoomEvents(room: RoomLike, reporter: Pick<Reporter, 'track'>
   }
 }
 
+/**
+ * Manda o que está pendente quando a página vai embora (fechar a aba, navegar,
+ * esconder no celular). Sem isso, até 5 s de eventos se perdiam. O envio usa
+ * keepalive, então sobrevive ao descarregamento da página. Devolve o desvínculo.
+ */
+export function bindPageExit(
+  win: Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
+  doc: Pick<EventTarget, 'addEventListener' | 'removeEventListener'> & { visibilityState: DocumentVisibilityState },
+  flush: (opts: { final: true }) => unknown,
+): () => void {
+  const onPageHide = () => void flush({ final: true })
+  const onVisibility = () => {
+    if (doc.visibilityState === 'hidden') void flush({ final: true })
+  }
+  win.addEventListener('pagehide', onPageHide)
+  doc.addEventListener('visibilitychange', onVisibility)
+  return () => {
+    win.removeEventListener('pagehide', onPageHide)
+    doc.removeEventListener('visibilitychange', onVisibility)
+  }
+}
+
 /** Relata ao backend o que acontece na chamada. Deve ficar dentro de <LiveKitRoom>. */
 export function useSessionReporter(token: string) {
   const room = useRoomContext()
@@ -65,9 +87,11 @@ export function useSessionReporter(token: string) {
       newId: () => crypto.randomUUID(),
     })
     const unbind = bindRoomEvents(room, reporter)
+    const unbindExit = bindPageExit(window, document, (opts) => reporter.flush(opts))
     return () => {
       unbind()
-      void reporter.flush()
+      unbindExit()
+      void reporter.flush({ final: true })
       reporter.stop()
     }
   }, [room, token])

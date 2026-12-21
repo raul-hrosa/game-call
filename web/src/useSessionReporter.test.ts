@@ -1,6 +1,6 @@
 import { ConnectionQuality, RoomEvent } from 'livekit-client'
 import { describe, expect, it, vi } from 'vitest'
-import { bindRoomEvents } from './useSessionReporter'
+import { bindPageExit, bindRoomEvents } from './useSessionReporter'
 
 type Fn = (...args: never[]) => void
 
@@ -96,5 +96,40 @@ describe('bindRoomEvents', () => {
     unbind()
     room.emit(RoomEvent.Reconnecting)
     expect(reporter.track).not.toHaveBeenCalled()
+  })
+})
+
+describe('bindPageExit', () => {
+  function pageSetup() {
+    const win = new EventTarget()
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState })
+    const flush = vi.fn()
+    const unbind = bindPageExit(win, doc, flush)
+    return { win, doc, flush, unbind }
+  }
+
+  it('pagehide manda o que está pendente, com o flush final', () => {
+    const { win, flush } = pageSetup()
+    win.dispatchEvent(new Event('pagehide'))
+    expect(flush).toHaveBeenCalledWith({ final: true })
+  })
+
+  it('a aba ficar oculta também manda; voltar a ficar visível não', () => {
+    const { doc, flush } = pageSetup()
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    expect(flush).toHaveBeenCalledTimes(1)
+    doc.visibilityState = 'visible'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    expect(flush).toHaveBeenCalledTimes(1)
+  })
+
+  it('desfazer o vínculo para de enviar', () => {
+    const { win, doc, flush, unbind } = pageSetup()
+    unbind()
+    win.dispatchEvent(new Event('pagehide'))
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+    expect(flush).not.toHaveBeenCalled()
   })
 })

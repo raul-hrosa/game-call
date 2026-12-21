@@ -81,6 +81,16 @@ describe('createReporter', () => {
     r.stop()
   })
 
+  it('flush final manda o último valor de qualidade sem esperar os 10 s', async () => {
+    const r = make()
+    r.track('connection_quality', { quality: 'excellent' })
+    nowMs += 3_000
+    r.track('connection_quality', { quality: 'poor' }) // cedo demais: ficaria retido
+    await r.flush({ final: true })
+    expect(send.mock.calls[0][0].map((e) => e.detail)).toEqual([{ quality: 'excellent' }, { quality: 'poor' }])
+    r.stop()
+  })
+
   it('falha de envio mantém o lote e o reenvia com os mesmos ids', async () => {
     send.mockResolvedValueOnce(false)
     const r = make({ maxBatch: 2, flushEvery: 5000 })
