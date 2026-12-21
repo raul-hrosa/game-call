@@ -1,6 +1,7 @@
 import { LiveKitRoom } from '@livekit/components-react'
 import type { JoinChoices } from './JoinPage'
 import RoomLayout from './RoomLayout'
+import { SessionReporter } from './useSessionReporter'
 
 type Props = {
   token: string
@@ -26,6 +27,7 @@ export default function RoomPage({ token, serverUrl, choices, onDisconnected }: 
       onDisconnected={onDisconnected}
       onError={(e) => console.error('LiveKit:', e)}
     >
+      <SessionReporter token={token} />
       <RoomLayout />
     </LiveKitRoom>
   )
