@@ -37,6 +37,7 @@ func TestLoad_ok(t *testing.T) {
 		AdminPassword: "admin-segredo", AdminJWTSecret: goodSecret,
 		DBPath: "./data/videocall.db", StaleAfter: 12 * time.Hour, QueueSize: 256, RetentionDays: 90,
 		MetricsAddr: "127.0.0.1:9090", SentryEnvironment: "development",
+		ReconcileEvery: 5 * time.Minute,
 	}
 	if cfg != want {
 		t.Fatalf("got %+v, want %+v", cfg, want)
@@ -205,5 +206,33 @@ func TestLoad_sentrySobrescreve(t *testing.T) {
 	}
 	if cfg.SentryDSN != "https://public@o1.ingest.sentry.io/2" || cfg.SentryEnvironment != "production" {
 		t.Fatalf("SentryDSN=%q SentryEnvironment=%q", cfg.SentryDSN, cfg.SentryEnvironment)
+	}
+}
+
+func TestLoad_reconcilePadraoEDesligar(t *testing.T) {
+	cases := map[string]time.Duration{"": 5 * time.Minute, "off": 0, "OFF": 0, "90s": 90 * time.Second, "2m": 2 * time.Minute}
+	for val, want := range cases {
+		env := fullEnv()
+		if val != "" {
+			env["RECONCILE_EVERY"] = val
+		}
+		cfg, err := Load(envFrom(env))
+		if err != nil {
+			t.Fatalf("RECONCILE_EVERY=%q: %v", val, err)
+		}
+		if cfg.ReconcileEvery != want {
+			t.Errorf("RECONCILE_EVERY=%q: got %v, want %v", val, cfg.ReconcileEvery, want)
+		}
+	}
+}
+
+func TestLoad_reconcileInvalido(t *testing.T) {
+	for _, val := range []string{"abc", "-1m", "0"} {
+		env := fullEnv()
+		env["RECONCILE_EVERY"] = val
+		_, err := Load(envFrom(env))
+		if err == nil || !strings.Contains(err.Error(), "RECONCILE_EVERY") {
+			t.Errorf("RECONCILE_EVERY=%q: esperava erro citando a variável, veio %v", val, err)
+		}
 	}
 }
