@@ -3,7 +3,10 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
+
+const goodSecret = "0123456789abcdef0123456789abcdef"
 
 func envFrom(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
@@ -17,6 +20,8 @@ func fullEnv() map[string]string {
 		"ROOM_NAME":          "sala",
 		"ROOM_PASSWORD":      "segredo",
 		"ALLOWED_ORIGIN":     "http://localhost:5173",
+		"ADMIN_PASSWORD":     "admin-segredo",
+		"ADMIN_JWT_SECRET":   goodSecret,
 	}
 }
 
@@ -29,6 +34,8 @@ func TestLoad_ok(t *testing.T) {
 		LiveKitURL: "wss://x.livekit.cloud", APIKey: "key", APISecret: "secret",
 		RoomName: "sala", RoomPassword: "segredo", Port: "8080",
 		AllowedOrigin: "http://localhost:5173",
+		AdminPassword: "admin-segredo", AdminJWTSecret: goodSecret,
+		DBPath: "./data/videocall.db", StaleAfter: 12 * time.Hour, QueueSize: 256, RetentionDays: 90,
 	}
 	if cfg != want {
 		t.Fatalf("got %+v, want %+v", cfg, want)
@@ -46,6 +53,67 @@ func TestLoad_missing(t *testing.T) {
 	for _, name := range []string{"ROOM_PASSWORD", "LIVEKIT_API_SECRET"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("erro %q deveria citar %s", err, name)
+		}
+	}
+}
+
+func TestLoad_adminObrigatorio(t *testing.T) {
+	env := fullEnv()
+	delete(env, "ADMIN_PASSWORD")
+	delete(env, "ADMIN_JWT_SECRET")
+	_, err := Load(envFrom(env))
+	if err == nil {
+		t.Fatal("esperava erro")
+	}
+	for _, name := range []string{"ADMIN_PASSWORD", "ADMIN_JWT_SECRET"} {
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("erro %q deveria citar %s", err, name)
+		}
+	}
+}
+
+func TestLoad_padroes(t *testing.T) {
+	cfg, err := Load(envFrom(fullEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DBPath != "./data/videocall.db" || cfg.StaleAfter != 12*time.Hour || cfg.QueueSize != 256 || cfg.RetentionDays != 90 {
+		t.Fatalf("padrões inesperados: %+v", cfg)
+	}
+}
+
+func TestLoad_sobrescreve(t *testing.T) {
+	env := fullEnv()
+	env["DB_PATH"] = "/tmp/x.db"
+	env["STALE_AFTER"] = "90m"
+	env["QUEUE_SIZE"] = "8"
+	env["RETENTION_DAYS"] = "7"
+	cfg, err := Load(envFrom(env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DBPath != "/tmp/x.db" || cfg.StaleAfter != 90*time.Minute || cfg.QueueSize != 8 || cfg.RetentionDays != 7 {
+		t.Fatalf("got %+v", cfg)
+	}
+}
+
+func TestLoad_valoresInvalidos(t *testing.T) {
+	cases := map[string]string{
+		"STALE_AFTER":      "abc",
+		"QUEUE_SIZE":       "0",
+		"RETENTION_DAYS":   "-1",
+		"ADMIN_JWT_SECRET": "curto",
+	}
+	for name, val := range cases {
+		env := fullEnv()
+		env[name] = val
+		_, err := Load(envFrom(env))
+		if err == nil {
+			t.Errorf("%s=%q: esperava erro", name, val)
+			continue
+		}
+		if !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%q: erro %q deveria citar a variável", name, val, err)
 		}
 	}
 }
