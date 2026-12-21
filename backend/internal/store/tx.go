@@ -46,10 +46,13 @@ func (t *Tx) UpsertJoin(ctx context.Context, j Join) (int64, error) {
 }
 
 // CloseSession fecha a sessão de sid. Só age se ela ainda estiver aberta, então
-// o primeiro motivo de fim é o que vale.
+// o primeiro motivo real de fim é o que vale. A única exceção é a saída estimada
+// pela reconciliação (end_reason 'reconciled'): ela é um palpite, e o aviso real
+// do LiveKit, se chegar depois (um reenvio depois de o backend voltar), o substitui.
 func (t *Tx) CloseSession(ctx context.Context, sid string, leftAt time.Time, reason string) error {
 	_, err := t.tx.ExecContext(ctx,
-		`UPDATE sessions SET left_at = ?, end_reason = ? WHERE participant_sid = ? AND left_at IS NULL`,
+		`UPDATE sessions SET left_at = ?, end_reason = ?
+		 WHERE participant_sid = ? AND (left_at IS NULL OR end_reason = 'reconciled')`,
 		leftAt.UnixMilli(), reason, sid)
 	return err
 }
