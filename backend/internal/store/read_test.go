@@ -125,3 +125,52 @@ func TestPurgeBefore_naoApagaAbertasNemPendentes(t *testing.T) {
 		t.Fatalf("evento pendente não pode ser apagado: %v", err)
 	}
 }
+
+func TestStats_vazio(t *testing.T) {
+	s := openTemp(t)
+	st, err := s.Stats(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Pending != 0 || st.OpenSessions != 0 || st.OldestPendingAt != nil {
+		t.Fatalf("stats vazio: %+v", st)
+	}
+}
+
+func TestStats_contaPendentesEAbertas(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	for i, at := range []int64{1_700_000_005_000, 1_700_000_002_000, 1_700_000_009_000} {
+		e := rawEv(string(rune('a' + i)))
+		e.ReceivedAt = time.UnixMilli(at)
+		id, _, err := s.InsertRaw(ctx, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if i == 2 { // o mais novo já foi processado
+			s.InTx(ctx, func(tx *Tx) error { return tx.MarkProcessed(ctx, id, t0) })
+		}
+	}
+	mustJoin(t, s, "PA_1", "a", t0)
+	mustJoin(t, s, "PA_2", "b", t0)
+	s.InTx(ctx, func(tx *Tx) error { return tx.CloseSession(ctx, "PA_2", t0.Add(time.Hour), "left") })
+
+	st, err := s.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Pending != 2 || st.OpenSessions != 1 {
+		t.Fatalf("stats: %+v", st)
+	}
+	if st.OldestPendingAt == nil || st.OldestPendingAt.UnixMilli() != 1_700_000_002_000 {
+		t.Fatalf("mais antigo pendente: %v", st.OldestPendingAt)
+	}
+}
+
+func TestStats_bancoFechadoDaErro(t *testing.T) {
+	s := openTemp(t)
+	s.Close()
+	if _, err := s.Stats(context.Background()); err == nil {
+		t.Fatal("esperava erro com o banco fechado")
+	}
+}

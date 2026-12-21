@@ -36,7 +36,6 @@ func TestNew_registraAsMetricasDoProjeto(t *testing.T) {
 		"videocall_sessions_timed_out_total",
 		"videocall_purged_sessions_total",
 		"videocall_admin_logins_total",
-		"videocall_db_stats_errors_total",
 	}
 	families, err := reg.Gather()
 	if err != nil {

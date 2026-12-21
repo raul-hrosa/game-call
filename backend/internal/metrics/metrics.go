@@ -150,7 +150,9 @@ func build(reg prometheus.Registerer, f promauto.Factory) *Metrics {
 			Name: "videocall_admin_logins_total",
 			Help: "Logins de administrador, por resultado.",
 		}, []string{"result"}),
-		dbStatsErrors: f.NewCounter(prometheus.CounterOpts{
+		// Fora do registro: quem o expõe é o coletor do banco (RegisterDB), na
+		// mesma coleta em que o erro acontece.
+		dbStatsErrors: promauto.With(nil).NewCounter(prometheus.CounterOpts{
 			Name: "videocall_db_stats_errors_total",
 			Help: "Falhas ao consultar as estatísticas do banco na coleta.",
 		}),
