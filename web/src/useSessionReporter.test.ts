@@ -36,6 +36,37 @@ describe('bindRoomEvents', () => {
     expect(reporter.track.mock.calls).toEqual([['reconnecting'], ['reconnected']])
   })
 
+  it('queda curta (só o sinal) também registra o começo da interrupção', () => {
+    const { room, reporter } = setup()
+    room.emit(RoomEvent.SignalReconnecting)
+    room.emit(RoomEvent.Reconnected)
+    expect(reporter.track.mock.calls).toEqual([['reconnecting'], ['reconnected']])
+  })
+
+  it('sinal e mídia na mesma interrupção geram um só reconnecting', () => {
+    const { room, reporter } = setup()
+    room.emit(RoomEvent.SignalReconnecting)
+    room.emit(RoomEvent.Reconnecting)
+    room.emit(RoomEvent.Reconnected)
+    expect(reporter.track.mock.calls).toEqual([['reconnecting'], ['reconnected']])
+  })
+
+  it('uma nova interrupção depois de reconectar volta a ser registrada', () => {
+    const { room, reporter } = setup()
+    room.emit(RoomEvent.SignalReconnecting)
+    room.emit(RoomEvent.Reconnected)
+    room.emit(RoomEvent.SignalReconnecting)
+    expect(reporter.track.mock.calls).toEqual([['reconnecting'], ['reconnected'], ['reconnecting']])
+  })
+
+  it('desconectar encerra a interrupção, para a próxima ser registrada', () => {
+    const { room, reporter } = setup()
+    room.emit(RoomEvent.Reconnecting)
+    room.emit(RoomEvent.Disconnected)
+    room.emit(RoomEvent.Reconnecting)
+    expect(reporter.track.mock.calls).toEqual([['reconnecting'], ['reconnecting']])
+  })
+
   it('só relata a qualidade do participante local', () => {
     const { room, reporter } = setup()
     room.emit(RoomEvent.ConnectionQualityChanged, ConnectionQuality.Poor, { isLocal: false })
