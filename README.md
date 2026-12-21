@@ -49,6 +49,16 @@ Variáveis novas no `backend/.env` (veja `.env.example`): `ADMIN_PASSWORD`, `ADM
 
 **Como funciona.** O webhook (e os eventos do navegador em `POST /api/events`) são gravados no banco antes de responder; um worker os aplica às sessões e, se o servidor cair, retoma do que ficou pendente ao subir de novo. `GET /readyz` confere o banco; `GET /healthz` só diz que o processo está vivo.
 
+**Checklist manual do histórico** (com o webhook cadastrado e o backend/túnel no ar):
+
+1. Entre com duas janelas (uma anônima) e abra `/admin`: as duas sessões aparecem "em andamento".
+2. Saia de uma janela: a sessão ganha saída, duração e motivo "Saiu".
+3. Desligue a rede de uma janela por alguns segundos e religue: a sessão mostra "Conexão caiu" e "Conexão voltou" na linha do tempo e o contador de reconexões sobe.
+4. Entre negando a permissão da câmera: aparece "Erro de câmera: permissão negada".
+5. Troque de microfone durante a chamada: aparece "Trocou de microfone".
+6. Feche a aba de forma brusca: a sessão termina (como "Saiu" ou "Conexão caiu").
+7. Com uma sessão em andamento, mate o backend (`Ctrl+C` e também encerramento forçado), suba de novo: nada some nem se repete. Uma sessão cujo aviso de saída se perdeu fecha sozinha como "Sem aviso de saída" depois de `STALE_AFTER`.
+
 ## Testes
 
 ```bash
