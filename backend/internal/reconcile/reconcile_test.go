@@ -199,6 +199,26 @@ func TestOnce_naoSobrescreveSaidaReal(t *testing.T) {
 	}
 }
 
+func TestOnce_saidaRealQueChegaDepoisVence(t *testing.T) {
+	// o backend reiniciou, a reconciliação fechou a sessão, e só então o LiveKit
+	// reenviou o participant_left verdadeiro
+	r := newRig(t, t0.Add(time.Hour))
+	id := r.join("a-1", t0)
+	ctx := context.Background()
+	if err := r.rec.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.session(id); s.EndReason != "reconciled" {
+		t.Fatalf("pré-condição: %+v", s)
+	}
+	if err := r.st.InTx(ctx, func(tx *store.Tx) error { return tx.CloseSession(ctx, "PA_a-1", t0.Add(20*time.Minute), "left") }); err != nil {
+		t.Fatal(err)
+	}
+	if s := r.session(id); s.EndReason != "left" || !s.LeftAt.Equal(t0.Add(20*time.Minute)) {
+		t.Fatalf("a saída real deveria vencer a estimativa: %+v", s)
+	}
+}
+
 func TestOnce_duasVezesFechaUmaSo(t *testing.T) {
 	r := newRig(t, t0.Add(time.Hour))
 	r.join("a-1", t0)

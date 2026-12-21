@@ -132,3 +132,28 @@ func TestCloseReconciled_naoSobrescreveSessaoJaFechada(t *testing.T) {
 		t.Fatalf("a saída real foi sobrescrita: %+v", page[0])
 	}
 }
+
+func TestCloseSession_saidaRealSubstituiAEstimada(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	id := mustJoin(t, s, "PA_b", "b", t0)
+	if closed, err := s.CloseReconciled(ctx, id, t0.Add(time.Minute)); err != nil || !closed {
+		t.Fatalf("closed=%v err=%v", closed, err)
+	}
+	// o webhook real chega depois da estimativa: ele vale mais
+	if err := s.InTx(ctx, func(tx *Tx) error { return tx.CloseSession(ctx, "PA_b", t0.Add(30*time.Minute), "left") }); err != nil {
+		t.Fatal(err)
+	}
+	page, _ := s.ListSessions(ctx, 0, 10)
+	if page[0].EndReason != "left" || !page[0].LeftAt.Equal(t0.Add(30*time.Minute)) {
+		t.Fatalf("a saída real deveria substituir a estimada: %+v", page[0])
+	}
+	// e uma segunda saída real não troca a primeira
+	if err := s.InTx(ctx, func(tx *Tx) error { return tx.CloseSession(ctx, "PA_b", t0.Add(40*time.Minute), "aborted") }); err != nil {
+		t.Fatal(err)
+	}
+	page, _ = s.ListSessions(ctx, 0, 10)
+	if page[0].EndReason != "left" || !page[0].LeftAt.Equal(t0.Add(30*time.Minute)) {
+		t.Fatalf("o primeiro motivo real deveria valer: %+v", page[0])
+	}
+}
