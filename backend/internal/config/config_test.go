@@ -36,6 +36,7 @@ func TestLoad_ok(t *testing.T) {
 		AllowedOrigin: "http://localhost:5173",
 		AdminPassword: "admin-segredo", AdminJWTSecret: goodSecret,
 		DBPath: "./data/videocall.db", StaleAfter: 12 * time.Hour, QueueSize: 256, RetentionDays: 90,
+		MetricsAddr: "127.0.0.1:9090",
 	}
 	if cfg != want {
 		t.Fatalf("got %+v, want %+v", cfg, want)
@@ -128,5 +129,58 @@ func TestLoad_segredosDoAdminNaoPodemSerOsDaSala(t *testing.T) {
 	env["LIVEKIT_API_SECRET"] = goodSecret
 	if _, err := Load(envFrom(env)); err == nil || !strings.Contains(err.Error(), "ADMIN_JWT_SECRET") {
 		t.Errorf("ADMIN_JWT_SECRET igual a LIVEKIT_API_SECRET deveria dar erro citando ADMIN_JWT_SECRET, veio %v", err)
+	}
+}
+
+func TestLoad_metricsPadrao(t *testing.T) {
+	cfg, err := Load(envFrom(fullEnv()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MetricsAddr != "127.0.0.1:9090" {
+		t.Fatalf("MetricsAddr = %q, quero 127.0.0.1:9090", cfg.MetricsAddr)
+	}
+}
+
+func TestLoad_metricsSobrescreveEOff(t *testing.T) {
+	for _, v := range []string{":9100", "127.0.0.1:9100", "off"} {
+		e := fullEnv()
+		e["METRICS_ADDR"] = v
+		cfg, err := Load(envFrom(e))
+		if err != nil {
+			t.Fatalf("%q: %v", v, err)
+		}
+		if cfg.MetricsAddr != v {
+			t.Errorf("MetricsAddr = %q, quero %q", cfg.MetricsAddr, v)
+		}
+	}
+}
+
+func TestLoad_metricsInvalido(t *testing.T) {
+	for _, v := range []string{"abc", "127.0.0.1", "127.0.0.1:", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:x"} {
+		e := fullEnv()
+		e["METRICS_ADDR"] = v
+		_, err := Load(envFrom(e))
+		if err == nil || !strings.Contains(err.Error(), "METRICS_ADDR") {
+			t.Errorf("%q: erro = %v, quero citar METRICS_ADDR", v, err)
+		}
+	}
+}
+
+func TestLoad_metricsNaoPodeSerAPortaPublica(t *testing.T) {
+	cases := map[string]map[string]string{
+		"PORT explícita":   {"PORT": "9000", "METRICS_ADDR": "127.0.0.1:9000"},
+		"PORT padrão 8080": {"METRICS_ADDR": "127.0.0.1:8080"},
+		"em todas as ifs":  {"PORT": "9000", "METRICS_ADDR": ":9000"},
+	}
+	for name, extra := range cases {
+		e := fullEnv()
+		for k, v := range extra {
+			e[k] = v
+		}
+		_, err := Load(envFrom(e))
+		if err == nil || !strings.Contains(err.Error(), "METRICS_ADDR") {
+			t.Errorf("%s: erro = %v, quero recusar METRICS_ADDR igual à porta pública", name, err)
+		}
 	}
 }

@@ -14,9 +14,9 @@ func TestLogin_contaSucessoEFalha(t *testing.T) {
 	reg := prometheus.NewRegistry()
 	h := NewLoginHandler(testCfg(), metrics.New(reg))
 	do(h, http.MethodPost, "/x", "", `{"password":"senha-admin"}`) // certo
-	do(h, http.MethodPost, "/x", "", `{"password":"errada"}`)     // senha errada
-	do(h, http.MethodPost, "/x", "", `{nope`)                     // corpo quebrado
-	do(h, http.MethodGet, "/x", "", ``)                           // método: não é tentativa de login
+	do(h, http.MethodPost, "/x", "", `{"password":"errada"}`)      // senha errada
+	do(h, http.MethodPost, "/x", "", `{nope`)                      // corpo quebrado
+	do(h, http.MethodGet, "/x", "", ``)                            // método: não é tentativa de login
 
 	if got := metricstest.Value(t, reg, "videocall_admin_logins_total", "result", "success"); got != 1 {
 		t.Errorf("success = %v, quero 1", got)
