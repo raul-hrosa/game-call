@@ -22,6 +22,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"videocall/internal/config"
+	"videocall/internal/errtrack/errtracktest"
 	"videocall/internal/metrics"
 	"videocall/internal/metrics/metricstest"
 	"videocall/internal/store"
@@ -347,6 +348,45 @@ func TestMetricas_pontaAPontaSemDadosSensiveis(t *testing.T) {
 	for _, secret := range []string{"Rafa", "ab12", "PA_secreto1", roomTok, "senha-admin", cfg.APISecret, cfg.RoomPassword} {
 		if strings.Contains(out, secret) {
 			t.Errorf("a saída de /metrics vazou %q", secret)
+		}
+	}
+}
+
+func TestNewServer_comSentryLigadoMantemRotaNasMetricas(t *testing.T) {
+	errtracktest.Enable(t) // antes de newApp: o middleware decide a cada requisição
+	a := newApp(t)
+	a.do("GET", "/healthz", "", "")
+	a.do("GET", "/api/admin/sessions/42/events", "", "")
+	if got := metricstest.Value(t, a.reg, "videocall_http_requests_total", "route", "/healthz", "code", "200"); got != 1 {
+		t.Errorf("/healthz = %v, quero 1", got)
+	}
+	if got := metricstest.Value(t, a.reg, "videocall_http_requests_total", "route", "/api/admin/sessions/{id}/events"); got != 1 {
+		t.Errorf("rota com {id} = %v, quero 1", got)
+	}
+	if got := metricstest.Value(t, a.reg, "videocall_http_requests_total", "route", "unmatched"); got != 0 {
+		t.Errorf("unmatched = %v, quero 0: o Sentry está por dentro das métricas?", got)
+	}
+}
+
+func TestNewServer_comSentryLigadoNaoMudaRespostas(t *testing.T) {
+	errtracktest.Enable(t)
+	a := newApp(t)
+	cases := []struct {
+		method, path string
+		want         int
+	}{
+		{"POST", "/api/token", http.StatusBadRequest},
+		{"POST", "/api/events", http.StatusUnauthorized},
+		{"POST", "/api/admin/login", http.StatusBadRequest},
+		{"GET", "/api/admin/sessions", http.StatusUnauthorized},
+		{"POST", "/api/livekit/webhook", http.StatusUnauthorized},
+		{"GET", "/healthz", http.StatusOK},
+		{"GET", "/readyz", http.StatusOK},
+		{"GET", "/metrics", http.StatusNotFound},
+	}
+	for _, c := range cases {
+		if rec := a.do(c.method, c.path, "", ""); rec.Code != c.want {
+			t.Errorf("%s %s: status %d, queria %d", c.method, c.path, rec.Code, c.want)
 		}
 	}
 }
