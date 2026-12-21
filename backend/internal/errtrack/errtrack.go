@@ -48,6 +48,7 @@ func Init(opts Options) (flush func(), isEnabled bool, err error) {
 	if release == "" {
 		release = defaultRelease()
 	}
+	panics := newThrottle() // limita tempestades de panics repetidos (HTTP e segundo plano)
 	err = sentry.Init(sentry.ClientOptions{
 		Dsn:            opts.DSN,
 		Environment:    env,
@@ -57,7 +58,7 @@ func Init(opts Options) (flush func(), isEnabled bool, err error) {
 		EnableTracing:  false,
 		MaxBreadcrumbs: -1, // sem migalhas de pão: não carregam dados dos usuários
 		BeforeSend: func(e *sentry.Event, _ *sentry.EventHint) *sentry.Event {
-			return scrubEvent(e)
+			return limitRepeatedPanics(panics, scrubEvent(e), time.Now())
 		},
 		Transport: opts.Transport,
 	})
@@ -78,8 +79,14 @@ func disable() {
 	_ = sentry.Init(sentry.ClientOptions{})
 }
 
+// allowedHeaders são os únicos cabeçalhos de requisição que seguem no evento.
+// Lista permitida de propósito: cabeçalhos de proxy e túnel (X-Forwarded-For,
+// Cf-Connecting-Ip...) carregam o IP dos amigos, e um padrão do SDK que mude
+// no futuro não pode passar a enviá-los.
+var allowedHeaders = map[string]bool{"Content-Type": true, "Host": true}
+
 // scrubEvent tira do evento tudo que possa identificar alguém ou carregar
-// segredos: cabeçalhos de autorização e cookies, cookies, corpo, query
+// segredos: cabeçalhos (só os da lista permitida ficam), cookies, corpo, query
 // string e o usuário.
 func scrubEvent(e *sentry.Event) *sentry.Event {
 	if e == nil {
@@ -90,13 +97,39 @@ func scrubEvent(e *sentry.Event) *sentry.Event {
 		r.QueryString = ""
 		r.Cookies = ""
 		for k := range r.Headers {
-			switch http.CanonicalHeaderKey(k) {
-			case "Authorization", "Cookie", "Set-Cookie":
+			if !allowedHeaders[http.CanonicalHeaderKey(k)] {
 				delete(r.Headers, k)
 			}
 		}
 	}
 	e.User = sentry.User{}
+	return e
+}
+
+// limitRepeatedPanics deixa passar no máximo um evento por minuto para o mesmo
+// panic (tipo e valor), nas requisições e em segundo plano. Os eventos que vêm
+// do slog já têm o seu próprio limite e passam direto.
+func limitRepeatedPanics(th *throttle, e *sentry.Event, now time.Time) *sentry.Event {
+	if e == nil {
+		return nil
+	}
+	if _, fromSlog := e.Contexts["slog"]; fromSlog {
+		return e
+	}
+	key := e.Message
+	if n := len(e.Exception); n > 0 {
+		key = e.Exception[n-1].Type + ": " + e.Exception[n-1].Value
+	}
+	ok, suppressed := th.allow(key, now)
+	if !ok {
+		return nil
+	}
+	if suppressed > 0 {
+		if e.Contexts == nil {
+			e.Contexts = map[string]sentry.Context{}
+		}
+		e.Contexts["repeticoes"] = sentry.Context{"suprimidos": suppressed}
+	}
 	return e
 }
 

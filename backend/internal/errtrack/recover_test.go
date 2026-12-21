@@ -54,3 +54,22 @@ func TestRecoverAndRepanic_semSentryTambemRelanca(t *testing.T) {
 		t.Fatalf("recuperei %v", got)
 	}
 }
+
+func TestRecoverAndRepanic_panicsDiferentesNaoCompartilhamFingerprint(t *testing.T) {
+	rec := errtracktest.Enable(t)
+	for _, v := range []string{"primeiro", "segundo"} {
+		recovered(func() {
+			defer errtrack.RecoverAndRepanic()
+			panic(v)
+		})
+	}
+	evs := rec.Events()
+	if len(evs) != 2 {
+		t.Fatalf("eventos = %d, quero 2", len(evs))
+	}
+	for _, e := range evs {
+		if len(e.Fingerprint) != 0 {
+			t.Errorf("um fingerprint fixo juntaria panics diferentes num problema só: %v", e.Fingerprint)
+		}
+	}
+}
