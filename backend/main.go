@@ -16,6 +16,7 @@ import (
 	"videocall/internal/config"
 	"videocall/internal/httpx"
 	"videocall/internal/ingest"
+	"videocall/internal/metrics"
 	"videocall/internal/store"
 	"videocall/internal/token"
 	"videocall/internal/worker"
@@ -48,7 +49,7 @@ func loadDotEnv(path string) {
 // newServer monta todas as rotas. As do navegador levam CORS; o webhook do
 // LiveKit não (a credencial dele é a assinatura). Os métodos ficam nos
 // handlers, não nos padrões, para o preflight do CORS chegar até o middleware.
-func newServer(cfg config.Config, st *store.Store, q *worker.Queue, log *slog.Logger) http.Handler {
+func newServer(cfg config.Config, st *store.Store, q *worker.Queue, log *slog.Logger, m *metrics.Metrics) http.Handler {
 	cors := func(h http.Handler) http.Handler { return httpx.CORS(cfg.AllowedOrigin, h) }
 
 	mux := http.NewServeMux()
@@ -69,7 +70,7 @@ func newServer(cfg config.Config, st *store.Store, q *worker.Queue, log *slog.Lo
 		}
 		w.WriteHeader(http.StatusOK)
 	})
-	return httpx.Logging(log, mux)
+	return httpx.Logging(log, metrics.HTTP(m, mux))
 }
 
 func main() {
@@ -92,6 +93,7 @@ func main() {
 	// servidor HTTP parou de aceitar, para esvaziar a fila antes de fechar o banco.
 	bgCtx, stopBackground := context.WithCancel(context.Background())
 	queue := worker.NewQueue(cfg.QueueSize)
+	m := metrics.New(metrics.NewRegistry())
 	runner := &worker.Runner{
 		Store: st, Queue: queue, SweepEvery: 30 * time.Second, Log: log,
 		Proc: &worker.Processor{Store: st, Log: log},
@@ -106,7 +108,7 @@ func main() {
 	go func() { defer bg.Done(); reaper.Run(bgCtx) }()
 
 	srv := &http.Server{
-		Addr: ":" + cfg.Port, Handler: newServer(cfg, st, queue, log),
+		Addr: ":" + cfg.Port, Handler: newServer(cfg, st, queue, log, m),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 	}
