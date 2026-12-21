@@ -1,5 +1,6 @@
 import { LiveKitRoom } from '@livekit/components-react'
 import type { JoinChoices } from './JoinPage'
+import { reportError } from './errorReporting'
 import RoomLayout from './RoomLayout'
 import { SessionReporter } from './useSessionReporter'
 
@@ -25,7 +26,10 @@ export default function RoomPage({ token, serverUrl, choices, onDisconnected }: 
         videoCaptureDefaults: { deviceId: choices.videoDeviceId || undefined },
       }}
       onDisconnected={onDisconnected}
-      onError={(e) => console.error('LiveKit:', e)}
+      onError={(e) => {
+        console.error('LiveKit:', e)
+        reportError(e)
+      }}
     >
       <SessionReporter token={token} />
       <RoomLayout />
