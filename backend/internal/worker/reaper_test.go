@@ -32,7 +32,8 @@ func TestReaper_fechaSessaoPresa(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := e.sessions()[0]
-	if s.EndReason != "timeout" || s.LeftAt == nil || !s.LeftAt.Equal(now) {
+	// fecha na última coisa que se sabe dela (a entrada), não em "agora"
+	if s.EndReason != "timeout" || s.LeftAt == nil || !s.LeftAt.Equal(t0) {
 		t.Fatalf("sessão: %+v", s)
 	}
 }

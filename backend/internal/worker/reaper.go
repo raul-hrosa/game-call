@@ -32,7 +32,7 @@ func (r *Reaper) now() time.Time {
 // Once faz uma passada: primeiro fecha as presas, depois apaga as antigas.
 func (r *Reaper) Once(ctx context.Context) error {
 	now := r.now()
-	closed, err := r.Store.CloseStale(ctx, now.Add(-r.StaleAfter), now)
+	closed, err := r.Store.CloseStale(ctx, now.Add(-r.StaleAfter))
 	if err != nil {
 		return err
 	}

@@ -111,7 +111,8 @@ func TestApply_metricsNulo(t *testing.T) {
 
 func TestReaper_contaTimeoutERetencao(t *testing.T) {
 	e := newEnv(t)
-	e.joinAt("a-1", "PA_1", t0) // vai ser fechada por timeout
+	// a-1 entrou há 1 dia e meio: o timeout a fecha na entrada (recente, a retenção a poupa)
+	e.joinAt("a-1", "PA_1", t0.Add(98*24*time.Hour))
 	e.joinAt("b-1", "PA_2", t0)
 	e.leaveAt("b-1", "PA_2", t0, t0.Add(time.Hour)) // fechada e antiga: a retenção apaga
 	reg := prometheus.NewRegistry()
