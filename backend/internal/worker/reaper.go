@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"videocall/internal/errtrack"
 	"videocall/internal/metrics"
 	"videocall/internal/store"
 )
@@ -52,6 +53,7 @@ func (r *Reaper) Once(ctx context.Context) error {
 
 // Run executa Once agora e a cada Every até ctx ser cancelado.
 func (r *Reaper) Run(ctx context.Context) {
+	defer errtrack.RecoverAndRepanic()
 	every := r.Every
 	if every <= 0 {
 		every = time.Minute

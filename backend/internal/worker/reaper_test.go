@@ -5,6 +5,8 @@ import (
 	"log/slog"
 	"testing"
 	"time"
+
+	"videocall/internal/errtrack/errtracktest"
 )
 
 func (e *env) reaper(now time.Time) *Reaper {
@@ -73,5 +75,21 @@ func TestReaper_RunParaQuandoOContextoAcaba(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run não parou depois do cancelamento")
+	}
+}
+
+func TestReaper_panicEmRunECapturadoERelancado(t *testing.T) {
+	rec := errtracktest.Enable(t)
+	r := &Reaper{Store: nil, StaleAfter: time.Hour, Retention: time.Hour, Every: time.Hour, Log: slog.Default()}
+	var got any
+	func() {
+		defer func() { got = recover() }()
+		r.Run(context.Background())
+	}()
+	if got == nil {
+		t.Fatal("o panic (store nulo) deveria ter sido relançado")
+	}
+	if n := len(rec.Events()); n != 1 {
+		t.Fatalf("eventos = %d, quero 1", n)
 	}
 }
