@@ -20,6 +20,7 @@ import (
 	"videocall/internal/httpx"
 	"videocall/internal/ingest"
 	"videocall/internal/metrics"
+	"videocall/internal/reconcile"
 	"videocall/internal/store"
 	"videocall/internal/token"
 	"videocall/internal/worker"
@@ -166,6 +167,16 @@ func main() {
 	bg.Add(2)
 	go func() { defer bg.Done(); _ = runner.Run(bgCtx) }()
 	go func() { defer bg.Done(); reaper.Run(bgCtx) }()
+	// A reconciliação fecha as sessões que perderam o aviso de saída (o LiveKit só
+	// reenvia um webhook por cerca de 50 s). RECONCILE_EVERY=off a desliga.
+	if cfg.ReconcileEvery > 0 {
+		reconciler := &reconcile.Reconciler{
+			Store: st, Roster: reconcile.NewLiveKitRoster(cfg.LiveKitURL, cfg.APIKey, cfg.APISecret, cfg.RoomName),
+			Every: cfg.ReconcileEvery, Log: log, Metrics: m,
+		}
+		bg.Add(1)
+		go func() { defer bg.Done(); reconciler.Run(bgCtx) }()
+	}
 
 	srv := &http.Server{
 		Addr: ":" + cfg.Port, Handler: newServer(cfg, st, queue, log, m),
