@@ -49,6 +49,8 @@ Variáveis novas no `backend/.env` (veja `.env.example`): `ADMIN_PASSWORD`, `ADM
 
 **Como funciona.** O webhook (e os eventos do navegador em `POST /api/events`) são gravados no banco antes de responder; um worker os aplica às sessões e, se o servidor cair, retoma do que ficou pendente ao subir de novo. `GET /readyz` confere o banco; `GET /healthz` só diz que o processo está vivo.
 
+**Reconciliação com o LiveKit.** O LiveKit só tenta entregar um webhook por cerca de 50 s: se o backend ficar fora mais que isso, o aviso de saída se perde e a sessão ficaria "em andamento" com a sala vazia. Por isso, ao subir e a cada `RECONCILE_EVERY` (padrão `5m`; `off` desliga) o backend pergunta ao LiveKit quem está na sala e fecha as sessões abertas cujas pessoas sumiram. Elas ganham o motivo **"Saiu (estimado)"**, com a saída no horário do último evento conhecido da sessão (ou na entrada, se não houve nenhum). Regras de segurança: se o LiveKit falhar, nada é fechado; quem entrou há menos de 2 minutos é poupado; uma sessão com aviso de saída ainda por processar fica de fora; e uma saída real nunca é sobrescrita. O reaper (`STALE_AFTER`) continua como rede de proteção.
+
 **Checklist manual do histórico** (com o webhook cadastrado e o backend/túnel no ar):
 
 1. Entre com duas janelas (uma anônima) e abra `/admin`: as duas sessões aparecem "em andamento".
@@ -57,7 +59,8 @@ Variáveis novas no `backend/.env` (veja `.env.example`): `ADMIN_PASSWORD`, `ADM
 4. Entre negando a permissão da câmera: aparece "Erro de câmera: permissão negada".
 5. Troque de microfone durante a chamada: aparece "Trocou de microfone".
 6. Feche a aba de forma brusca: a sessão termina (como "Saiu" ou "Conexão caiu").
-7. Com uma sessão em andamento, mate o backend (`Ctrl+C` e também encerramento forçado), suba de novo: nada some nem se repete. Uma sessão cujo aviso de saída se perdeu fecha sozinha como "Sem aviso de saída" depois de `STALE_AFTER`.
+7. Com uma sessão em andamento, mate o backend (`Ctrl+C` e também encerramento forçado), suba de novo: nada some nem se repete. Uma sessão cujo aviso de saída se perdeu fecha sozinha como "Saiu (estimado)" em poucos minutos (reconciliação) ou, se a reconciliação estiver desligada, como "Sem aviso de saída" depois de `STALE_AFTER`.
+8. Derrube o backend por mais de 1 minuto, feche a aba da sala enquanto ele está fora, suba o backend de novo e espere até `RECONCILE_EVERY`: a sessão fecha como "Saiu (estimado)".
 
 ## Métricas e pprof
 
@@ -82,6 +85,7 @@ Métricas do projeto (prefixo `videocall_`; além delas saem as do Go e do proce
 | `outbox_pending` e `outbox_oldest_pending_age_seconds` | Eventos gravados e ainda não processados, e a idade do mais antigo (subindo = worker parado) |
 | `sessions_open` | Pessoas online agora |
 | `sessions_timed_out_total` e `purged_sessions_total` | Sessões fechadas por timeout (webhook de saída perdido) e apagadas pela retenção |
+| `reconcile_runs_total{result}`, `reconcile_sessions_closed_total` e `reconcile_last_success_timestamp_seconds` | Passadas da reconciliação (`ok` ou `error`), sessões que ela fechou e quando foi a última passada sem erro (se parar de avançar, a consulta ao LiveKit está falhando) |
 | `admin_logins_total{result}` | Logins de administrador: `success` e `failure` |
 | `db_stats_errors_total` | Vezes em que o banco não respondeu na coleta (as três métricas do banco somem nessa coleta) |
 
