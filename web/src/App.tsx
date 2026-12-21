@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import AdminPage from './AdminPage'
 import { fetchToken, type TokenResponse } from './api'
 import JoinPage, { type JoinChoices } from './JoinPage'
 import RoomPage from './RoomPage'
@@ -6,6 +7,11 @@ import RoomPage from './RoomPage'
 type Session = { auth: TokenResponse; choices: JoinChoices }
 
 export default function App() {
+  if (window.location.pathname === '/admin') return <AdminPage />
+  return <Room />
+}
+
+function Room() {
   const [session, setSession] = useState<Session | null>(null)
 
   async function join(choices: JoinChoices, password: string) {
