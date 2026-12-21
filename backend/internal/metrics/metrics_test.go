@@ -19,6 +19,8 @@ func usarTudo(m *metrics.Metrics) {
 	m.SessionsTimedOut(1)
 	m.SessionsPurged(2)
 	m.AdminLogin(metrics.ResultSuccess)
+	m.ReconcileRun(true, time.Unix(1_700_000_000, 0))
+	m.ReconcileClosed(3)
 }
 
 func TestNew_registraAsMetricasDoProjeto(t *testing.T) {
@@ -36,6 +38,9 @@ func TestNew_registraAsMetricasDoProjeto(t *testing.T) {
 		"videocall_sessions_timed_out_total",
 		"videocall_purged_sessions_total",
 		"videocall_admin_logins_total",
+		"videocall_reconcile_runs_total",
+		"videocall_reconcile_sessions_closed_total",
+		"videocall_reconcile_last_success_timestamp_seconds",
 	}
 	families, err := reg.Gather()
 	if err != nil {
@@ -71,6 +76,9 @@ func TestNew_valoresEmCadaMetodo(t *testing.T) {
 		{"videocall_sessions_timed_out_total", nil, 1},
 		{"videocall_purged_sessions_total", nil, 2},
 		{"videocall_admin_logins_total", []string{"result", "success"}, 1},
+		{"videocall_reconcile_runs_total", []string{"result", "ok"}, 1},
+		{"videocall_reconcile_sessions_closed_total", nil, 3},
+		{"videocall_reconcile_last_success_timestamp_seconds", nil, 1_700_000_000},
 	}
 	for _, c := range checks {
 		if got := metricstest.Value(t, reg, c.name, c.labels...); got != c.want {
@@ -186,5 +194,41 @@ func TestMetricstest_ausenteVale0EContaSeries(t *testing.T) {
 	}
 	if got := metricstest.Value(t, reg, "videocall_webhook_events_total", "result", "stored"); got != 2 {
 		t.Errorf("soma por rótulo parcial = %v, quero 2", got)
+	}
+}
+
+func TestReconcileRun_contaEGuardaUltimoSucesso(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	m := metrics.New(reg)
+	m.ReconcileRun(true, time.Unix(1_700_000_100, 0))
+	m.ReconcileRun(false, time.Unix(1_700_000_900, 0)) // uma falha depois não mexe no último sucesso
+	if got := metricstest.Value(t, reg, "videocall_reconcile_runs_total", "result", "ok"); got != 1 {
+		t.Errorf("ok = %v, quero 1", got)
+	}
+	if got := metricstest.Value(t, reg, "videocall_reconcile_runs_total", "result", "error"); got != 1 {
+		t.Errorf("error = %v, quero 1", got)
+	}
+	if got := metricstest.Value(t, reg, "videocall_reconcile_last_success_timestamp_seconds"); got != 1_700_000_100 {
+		t.Errorf("último sucesso = %v, quero 1700000100", got)
+	}
+}
+
+func TestReconcileClosed_somaEIgnoraNaoPositivo(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	m := metrics.New(reg)
+	m.ReconcileClosed(3)
+	m.ReconcileClosed(0)
+	m.ReconcileClosed(-2)
+	if got := metricstest.Value(t, reg, "videocall_reconcile_sessions_closed_total"); got != 3 {
+		t.Errorf("closed = %v, quero 3", got)
+	}
+}
+
+func TestReconcile_semSucessoAindaNaoHaTimestamp(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	m := metrics.New(reg)
+	m.ReconcileRun(false, time.Unix(1_700_000_900, 0))
+	if got := metricstest.Value(t, reg, "videocall_reconcile_last_success_timestamp_seconds"); got != 0 {
+		t.Errorf("sem sucesso o gauge deveria ser 0, é %v", got)
 	}
 }

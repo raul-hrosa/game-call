@@ -92,6 +92,10 @@ type Metrics struct {
 	sessionsPurged     prometheus.Counter
 	adminLogins        *prometheus.CounterVec
 	dbStatsErrors      prometheus.Counter
+
+	reconcileRuns        *prometheus.CounterVec
+	reconcileClosed      prometheus.Counter
+	reconcileLastSuccess prometheus.Gauge
 }
 
 // New cria as métricas e as registra em reg.
@@ -141,6 +145,18 @@ func build(reg prometheus.Registerer, f promauto.Factory) *Metrics {
 		sessionsTimedOut: f.NewCounter(prometheus.CounterOpts{
 			Name: "videocall_sessions_timed_out_total",
 			Help: "Sessões fechadas por timeout pelo reaper.",
+		}),
+		reconcileRuns: f.NewCounterVec(prometheus.CounterOpts{
+			Name: "videocall_reconcile_runs_total",
+			Help: "Passadas da reconciliação com o LiveKit, por resultado (ok ou error).",
+		}, []string{"result"}),
+		reconcileClosed: f.NewCounter(prometheus.CounterOpts{
+			Name: "videocall_reconcile_sessions_closed_total",
+			Help: "Sessões fechadas como estimadas pela reconciliação.",
+		}),
+		reconcileLastSuccess: f.NewGauge(prometheus.GaugeOpts{
+			Name: "videocall_reconcile_last_success_timestamp_seconds",
+			Help: "Quando a última passada da reconciliação terminou sem erro (Unix, segundos).",
 		}),
 		sessionsPurged: f.NewCounter(prometheus.CounterOpts{
 			Name: "videocall_purged_sessions_total",
@@ -210,6 +226,28 @@ func (m *Metrics) SessionsTimedOut(n int64) {
 		return
 	}
 	m.sessionsTimedOut.Add(float64(n))
+}
+
+// ReconcileRun conta uma passada da reconciliação. Se ok, guarda at como o
+// último sucesso; uma falha não mexe nele.
+func (m *Metrics) ReconcileRun(ok bool, at time.Time) {
+	if m == nil {
+		return
+	}
+	if !ok {
+		m.reconcileRuns.WithLabelValues(ResultError).Inc()
+		return
+	}
+	m.reconcileRuns.WithLabelValues("ok").Inc()
+	m.reconcileLastSuccess.Set(float64(at.Unix()))
+}
+
+// ReconcileClosed soma n sessões fechadas pela reconciliação. n <= 0 é ignorado.
+func (m *Metrics) ReconcileClosed(n int64) {
+	if m == nil || n <= 0 {
+		return
+	}
+	m.reconcileClosed.Add(float64(n))
 }
 
 // SessionsPurged soma n sessões apagadas pela retenção. n <= 0 é ignorado.
