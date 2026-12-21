@@ -204,12 +204,19 @@ func main() {
 		log.Info("métricas e pprof", "addr", cfg.MetricsAddr)
 	}
 
+	exitCode := 0
 	select {
 	case <-sigCtx.Done():
 		log.Info("encerrando")
 	case err := <-serveErr:
+		// não conseguiu ouvir (porta ocupada) ou caiu: sai com erro, para o
+		// supervisor (Docker, systemd) perceber e reiniciar.
 		log.Error("servidor parou", "err", err)
+		exitCode = 1
 	}
+	// devolve o Ctrl+C ao comportamento padrão: um segundo aperta durante o
+	// encerramento mata o processo em vez de ser engolido.
+	stopSignals()
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -217,7 +224,9 @@ func main() {
 		log.Error("encerrar servidor", "err", err)
 	}
 	if internal != nil {
-		if err := internal.Shutdown(shutdownCtx); err != nil {
+		// Close, não Shutdown: um perfil do pprof (30 s) em andamento seguraria os
+		// 10 s do encerramento e atrasaria a drenagem da fila.
+		if err := internal.Close(); err != nil {
 			log.Error("encerrar servidor interno", "err", err)
 		}
 	}
@@ -228,4 +237,7 @@ func main() {
 	}
 	log.Info("encerrado")
 	flush()
+	if exitCode != 0 {
+		os.Exit(exitCode) // os.Exit não roda defers; já se fez tudo acima
+	}
 }

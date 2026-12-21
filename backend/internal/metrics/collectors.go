@@ -79,7 +79,7 @@ func (m *Metrics) RegisterQueue(q interface {
 		}, func() float64 { return float64(q.Len()) }),
 		prometheus.NewCounterFunc(prometheus.CounterOpts{
 			Name: "videocall_queue_full_total",
-			Help: "Vezes em que a fila estava cheia e um id ficou para a varredura.",
+			Help: "Vezes em que um id não coube na fila (na chegada do evento ou na varredura) e ficou para a próxima varredura.",
 		}, func() float64 { return float64(q.FullCount()) }),
 	)
 }
