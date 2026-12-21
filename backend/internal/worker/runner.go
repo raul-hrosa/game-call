@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"videocall/internal/errtrack"
 	"videocall/internal/store"
 )
 
@@ -29,6 +30,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	workerDone := make(chan struct{})
 	go func() {
 		defer close(workerDone)
+		defer errtrack.RecoverAndRepanic()
 		// o contexto do worker não é cancelado junto: o que já está na fila
 		// precisa ser gravado antes de o servidor fechar o banco.
 		wctx := context.WithoutCancel(ctx)
@@ -40,6 +42,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
+		defer errtrack.RecoverAndRepanic()
 		r.sweep(ctx)
 		every := r.SweepEvery
 		if every <= 0 {
