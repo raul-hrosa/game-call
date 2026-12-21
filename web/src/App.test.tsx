@@ -70,4 +70,15 @@ describe('App', () => {
     expect(screen.getByLabelText('Senha da sala')).toBeInTheDocument()
     expect(screen.queryByTestId('room')).not.toBeInTheDocument()
   })
+
+  it('em /admin mostra o login do administrador em vez da entrada da sala', () => {
+    window.history.pushState({}, '', '/admin')
+    try {
+      render(<App />)
+      expect(screen.getByLabelText('Senha de administrador')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Senha da sala')).not.toBeInTheDocument()
+    } finally {
+      window.history.pushState({}, '', '/')
+    }
+  })
 })

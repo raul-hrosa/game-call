@@ -171,3 +171,103 @@ body {
   font-size: 13px;
   cursor: pointer;
 }
+
+.admin {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.admin--login {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.admin__form {
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin__form label {
+  font-size: 13px;
+  color: #9aa3b2;
+}
+
+.admin__form input {
+  height: 44px;
+  box-sizing: border-box;
+  background: #0f1115;
+  border: 1px solid #2e3440;
+  border-radius: 10px;
+  padding: 0 12px;
+  font-size: 15px;
+  color: #e8eaf0;
+}
+
+.admin button {
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #2dd4bf;
+  color: #06201c;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.admin__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.admin__table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 16px 0;
+  font-size: 14px;
+}
+
+.admin__table th,
+.admin__table td {
+  text-align: left;
+  padding: 10px 12px;
+  border-bottom: 1px solid #2e3440;
+}
+
+.admin__table th {
+  color: #9aa3b2;
+  font-weight: 500;
+}
+
+.admin .admin__name {
+  height: auto;
+  padding: 0;
+  background: none;
+  color: #2dd4bf;
+  text-decoration: underline;
+  font-weight: 500;
+}
+
+.admin__timeline {
+  margin: 0;
+  padding-left: 18px;
+  color: #c4cad6;
+}
+
+.admin__timeline time {
+  color: #9aa3b2;
+  margin-right: 6px;
+}

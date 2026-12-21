@@ -1,0 +1,222 @@
+import { Fragment, useEffect, useState, type FormEvent } from 'react'
+import {
+  adminLogin,
+  ApiError,
+  fetchAdminSessionEvents,
+  fetchAdminSessions,
+  type AdminEvent,
+  type AdminSession,
+} from './api'
+import { describeEvent, formatDuration } from './adminFormat'
+
+const endLabels: Record<string, string> = {
+  left: 'Saiu',
+  aborted: 'Conexão caiu',
+  timeout: 'Sem aviso de saída',
+}
+
+const fmtDate = (d: Date) => d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'medium' })
+const fmtTime = (d: Date) => d.toLocaleTimeString('pt-BR')
+
+/** Área do administrador. O token fica só na memória: recarregar a página pede a senha de novo. */
+export default function AdminPage() {
+  const [token, setToken] = useState<string | null>(null)
+  const [notice, setNotice] = useState('')
+
+  if (!token) {
+    return (
+      <AdminLogin
+        notice={notice}
+        onLogin={(t) => {
+          setNotice('')
+          setToken(t)
+        }}
+      />
+    )
+  }
+  return (
+    <SessionList
+      token={token}
+      onExit={(message) => {
+        setNotice(message)
+        setToken(null)
+      }}
+    />
+  )
+}
+
+function AdminLogin({ notice, onLogin }: { notice: string; onLogin: (token: string) => void }) {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      onLogin(await adminLogin(password))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro inesperado.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <main className="admin admin--login">
+      <h1>Administrador</h1>
+      <form onSubmit={submit} className="admin__form">
+        <label htmlFor="admin-password">Senha de administrador</label>
+        <input
+          id="admin-password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+        />
+        <button type="submit" disabled={busy || !password}>
+          Entrar
+        </button>
+        {(error || notice) && <p role="alert">{error || notice}</p>}
+      </form>
+    </main>
+  )
+}
+
+function SessionList({ token, onExit }: { token: string; onExit: (message: string) => void }) {
+  const [sessions, setSessions] = useState<AdminSession[]>([])
+  const [nextBefore, setNextBefore] = useState<number | null>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
+
+  function handleError(err: unknown) {
+    if (err instanceof ApiError && err.status === 401) onExit(err.message)
+    else setError(err instanceof Error ? err.message : 'Erro inesperado.')
+  }
+
+  function loadMore(before: number) {
+    setLoading(true)
+    setError('')
+    fetchAdminSessions(token, before)
+      .then((page) => {
+        setSessions((prev) => [...prev, ...page.sessions])
+        setNextBefore(page.nextBefore)
+      })
+      .catch(handleError)
+      .finally(() => setLoading(false))
+  }
+
+  // primeira página, uma vez por token (loading já começa true)
+  useEffect(() => {
+    let cancelled = false
+    fetchAdminSessions(token)
+      .then((page) => {
+        if (cancelled) return
+        setSessions(page.sessions)
+        setNextBefore(page.nextBefore)
+      })
+      .catch((err) => !cancelled && handleError(err))
+      .finally(() => !cancelled && setLoading(false))
+    return () => {
+      cancelled = true
+    }
+    // handleError muda a cada render; o que importa é o token
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token])
+
+  return (
+    <main className="admin">
+      <header className="admin__header">
+        <h1>Histórico da sala</h1>
+        <button onClick={() => onExit('')}>Sair</button>
+      </header>
+      {error && <p role="alert">{error}</p>}
+      <table className="admin__table">
+        <thead>
+          <tr>
+            <th>Nome</th>
+            <th>Entrada</th>
+            <th>Saída</th>
+            <th>Duração</th>
+            <th>Fim</th>
+            <th>Reconexões</th>
+            <th>Erros</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sessions.map((s) => (
+            <Fragment key={s.id}>
+              <tr>
+                <td>
+                  <button
+                    className="admin__name"
+                    aria-expanded={openId === s.id}
+                    onClick={() => setOpenId(openId === s.id ? null : s.id)}
+                  >
+                    {s.name}
+                  </button>
+                </td>
+                <td>{fmtDate(s.joinedAt)}</td>
+                <td>{s.leftAt ? fmtDate(s.leftAt) : '—'}</td>
+                <td>{s.leftAt ? formatDuration(s.leftAt.getTime() - s.joinedAt.getTime()) : 'em andamento'}</td>
+                <td>{endLabels[s.endReason] ?? ''}</td>
+                <td>{s.reconnects}</td>
+                <td>{s.mediaErrors}</td>
+              </tr>
+              {openId === s.id && (
+                <tr>
+                  <td colSpan={7}>
+                    <Timeline token={token} sessionId={s.id} onError={handleError} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          ))}
+        </tbody>
+      </table>
+      {!loading && sessions.length === 0 && !error && <p>Nenhuma sessão registrada ainda.</p>}
+      {nextBefore !== null && (
+        <button onClick={() => loadMore(nextBefore)} disabled={loading}>
+          Carregar mais
+        </button>
+      )}
+    </main>
+  )
+}
+
+function Timeline({
+  token,
+  sessionId,
+  onError,
+}: {
+  token: string
+  sessionId: number
+  onError: (err: unknown) => void
+}) {
+  const [events, setEvents] = useState<AdminEvent[] | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchAdminSessionEvents(token, sessionId)
+      .then((evs) => !cancelled && setEvents(evs))
+      .catch((err) => !cancelled && onError(err))
+    return () => {
+      cancelled = true
+    }
+    // onError muda a cada render; o que importa é a sessão aberta
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, sessionId])
+
+  if (events === null) return <p>Carregando…</p>
+  if (events.length === 0) return <p>Nenhum evento registrado.</p>
+  return (
+    <ul className="admin__timeline">
+      {events.map((e, i) => (
+        <li key={i}>
+          <time>{fmtTime(e.at)}</time> {describeEvent(e)}
+        </li>
+      ))}
+    </ul>
+  )
+}
