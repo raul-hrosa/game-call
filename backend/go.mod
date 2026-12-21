@@ -3,6 +3,7 @@ module videocall
 go 1.26.0
 
 require (
+	github.com/getsentry/sentry-go v0.50.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/livekit/protocol v1.56.0
 	github.com/prometheus/client_golang v1.25.0
