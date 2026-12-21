@@ -59,6 +59,34 @@ Variáveis novas no `backend/.env` (veja `.env.example`): `ADMIN_PASSWORD`, `ADM
 6. Feche a aba de forma brusca: a sessão termina (como "Saiu" ou "Conexão caiu").
 7. Com uma sessão em andamento, mate o backend (`Ctrl+C` e também encerramento forçado), suba de novo: nada some nem se repete. Uma sessão cujo aviso de saída se perdeu fecha sozinha como "Sem aviso de saída" depois de `STALE_AFTER`.
 
+## Métricas e pprof
+
+O backend expõe métricas no formato Prometheus e o `pprof` do Go num **servidor interno**, separado da porta pública (a do túnel). Por padrão ele escuta só em `127.0.0.1:9090`; `METRICS_ADDR` muda o endereço e `METRICS_ADDR=off` desliga. A porta não pode ser a pública (`PORT`). Fora do loopback o servidor sobe, mas avisa no log: **nunca exponha essa porta na internet nem no túnel**, porque `/metrics` e `pprof` mostram detalhes internos do processo.
+
+```bash
+curl http://127.0.0.1:9090/metrics | grep videocall_
+go tool pprof http://127.0.0.1:9090/debug/pprof/goroutine      # quantas goroutines e onde estão
+go tool pprof http://127.0.0.1:9090/debug/pprof/heap           # memória
+go tool pprof "http://127.0.0.1:9090/debug/pprof/profile?seconds=30"   # CPU por 30 s
+```
+
+Métricas do projeto (prefixo `videocall_`; além delas saem as do Go e do processo):
+
+| Métrica | O que mostra |
+|---|---|
+| `http_requests_total{route,method,code}` e `http_request_duration_seconds{route}` | Requisições por rota (o padrão do mux, nunca o caminho cru) |
+| `webhook_events_total{type,result}` | Webhooks do LiveKit: `stored`, `duplicate`, `ignored`, `rejected` (assinatura inválida) |
+| `browser_events_total{type,result}` e `browser_batches_rejected_total{reason}` | Eventos do navegador gravados ou repetidos; lotes recusados (`auth`, `rate_limited`, `invalid`) |
+| `events_applied_total{type,result}` e `event_apply_duration_seconds` | O que o worker fez: `applied`, `waiting`, `orphaned`, `ignored`, `error`, e quanto demorou |
+| `queue_depth` e `queue_full_total` | Tamanho da fila em memória e quantas vezes ela estava cheia |
+| `outbox_pending` e `outbox_oldest_pending_age_seconds` | Eventos gravados e ainda não processados, e a idade do mais antigo (subindo = worker parado) |
+| `sessions_open` | Pessoas online agora |
+| `sessions_timed_out_total` e `purged_sessions_total` | Sessões fechadas por timeout (webhook de saída perdido) e apagadas pela retenção |
+| `admin_logins_total{result}` | Logins de administrador: `success` e `failure` |
+| `db_stats_errors_total` | Vezes em que o banco não respondeu na coleta (as três métricas do banco somem nessa coleta) |
+
+Nenhum rótulo leva nome, identidade, sessão, IP ou token.
+
 ## Testes
 
 ```bash
