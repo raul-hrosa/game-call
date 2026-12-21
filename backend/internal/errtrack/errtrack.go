@@ -8,7 +8,9 @@ package errtrack
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"runtime/debug"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -96,6 +98,7 @@ func scrubEvent(e *sentry.Event) *sentry.Event {
 		r.Data = ""
 		r.QueryString = ""
 		r.Cookies = ""
+		r.URL = scrubURL(r.URL)
 		for k := range r.Headers {
 			if !allowedHeaders[http.CanonicalHeaderKey(k)] {
 				delete(r.Headers, k)
@@ -104,6 +107,30 @@ func scrubEvent(e *sentry.Event) *sentry.Event {
 	}
 	e.User = sentry.User{}
 	return e
+}
+
+// scrubURL deixa só o caminho, trocando os trechos numéricos por {id}: uma rota
+// como /api/admin/sessions/42/events carrega o id de uma sessão.
+func scrubURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "" // melhor sem URL do que com um pedaço que não se sabe limpar
+	}
+	parts := strings.Split(u.Path, "/")
+	for i, p := range parts {
+		if p != "" && strings.Trim(p, "0123456789") == "" {
+			parts[i] = "{id}"
+		}
+	}
+	// montada à mão: URL.String() escaparia as chaves de {id}; usuário, query e
+	// fragmento ficam de fora de propósito
+	var b strings.Builder
+	if u.Scheme != "" {
+		b.WriteString(u.Scheme + "://")
+	}
+	b.WriteString(u.Host)
+	b.WriteString(strings.Join(parts, "/"))
+	return b.String()
 }
 
 // limitRepeatedPanics deixa passar no máximo um evento por minuto para o mesmo

@@ -99,6 +99,39 @@ func TestScrub_removeDadosSensiveisDoEventoEnviado(t *testing.T) {
 	}
 }
 
+// Uma rota como /api/admin/sessions/42/events carrega o id de uma sessão; ele não
+// pode seguir no evento (o painel do Sentry é de terceiros).
+func TestScrub_idsNumericosDoCaminhoSaemDaURL(t *testing.T) {
+	rec := errtracktest.Enable(t)
+	sentry.WithScope(func(scope *sentry.Scope) {
+		scope.SetRequest(httptest.NewRequest(http.MethodGet, "/api/admin/sessions/42/events?before=7", nil))
+		sentry.CaptureMessage("com id na rota")
+	})
+	evs := rec.Events()
+	if len(evs) != 1 || evs[0].Request == nil {
+		t.Fatalf("eventos: %+v", evs)
+	}
+	u := evs[0].Request.URL
+	if strings.Contains(u, "42") || strings.Contains(u, "before") {
+		t.Errorf("a URL ainda leva dados da requisição: %q", u)
+	}
+	if !strings.HasSuffix(u, "/api/admin/sessions/{id}/events") {
+		t.Errorf("URL = %q, queria terminar em /api/admin/sessions/{id}/events", u)
+	}
+}
+
+// O erro de Init vai para o log; um DSN malformado pode ter a chave dentro.
+func TestInit_erroDeDSNNaoRevelaAChave(t *testing.T) {
+	t.Cleanup(errtrack.Disable)
+	_, on, err := errtrack.Init(errtrack.Options{DSN: "https://chavesecreta123@exemplo.invalid"}) // sem o id do projeto
+	if err == nil || on {
+		t.Fatalf("on=%v err=%v", on, err)
+	}
+	if strings.Contains(err.Error(), "chavesecreta123") {
+		t.Errorf("o erro revela a chave do DSN: %v", err)
+	}
+}
+
 func mustRequest() *http.Request {
 	r := httptest.NewRequest(http.MethodPost, "/x?senha=1", strings.NewReader(`{"password":"s"}`))
 	r.Header.Set("Authorization", "Bearer s")
