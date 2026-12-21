@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, fetchToken } from './api'
+import { ApiError, fetchToken, sendEvents } from './api'
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn().mockResolvedValue(
@@ -46,5 +46,27 @@ describe('fetchToken', () => {
       status: 0,
       message: 'Não foi possível falar com o servidor.',
     })
+  })
+})
+
+describe('sendEvents', () => {
+  const events = [{ id: 'a', type: 'reconnected' as const, at: 1 }]
+
+  it('manda POST /api/events com Authorization e keepalive', async () => {
+    const fn = mockFetch(202, {})
+    await sendEvents('tok', events)
+    const [url, init] = fn.mock.calls[0]
+    expect(url).toBe('/api/events')
+    expect(init.method).toBe('POST')
+    expect(init.headers.Authorization).toBe('Bearer tok')
+    expect(init.keepalive).toBe(true)
+    expect(JSON.parse(init.body)).toEqual({ events })
+  })
+
+  it('não lança com a rede fora nem com resposta de erro', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')))
+    await expect(sendEvents('tok', events)).resolves.toBeUndefined()
+    mockFetch(500, {})
+    await expect(sendEvents('tok', events)).resolves.toBeUndefined()
   })
 })
