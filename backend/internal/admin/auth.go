@@ -13,6 +13,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"videocall/internal/config"
+	"videocall/internal/metrics"
 )
 
 const (
@@ -33,7 +34,7 @@ func writeError(w http.ResponseWriter, status int, msg string) {
 
 // NewLoginHandler devolve o handler de POST /api/admin/login: confere a senha
 // de administrador e devolve um token de 1 hora.
-func NewLoginHandler(cfg config.Config) http.Handler {
+func NewLoginHandler(cfg config.Config, m *metrics.Metrics) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeError(w, http.StatusMethodNotAllowed, "Método não permitido.")
@@ -44,12 +45,14 @@ func NewLoginHandler(cfg config.Config) http.Handler {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, maxLoginBytes)
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			m.AdminLogin(metrics.ResultFailure)
 			writeError(w, http.StatusBadRequest, "Requisição inválida.")
 			return
 		}
 		// compara os hashes: ConstantTimeCompare sozinho vaza o tamanho da senha
 		got, want := sha256.Sum256([]byte(req.Password)), sha256.Sum256([]byte(cfg.AdminPassword))
 		if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+			m.AdminLogin(metrics.ResultFailure)
 			writeError(w, http.StatusUnauthorized, "Senha incorreta.")
 			return
 		}
@@ -61,6 +64,7 @@ func NewLoginHandler(cfg config.Config) http.Handler {
 			writeError(w, http.StatusInternalServerError, "Erro interno.")
 			return
 		}
+		m.AdminLogin(metrics.ResultSuccess)
 		writeJSON(w, http.StatusOK, map[string]string{"token": tok})
 	})
 }

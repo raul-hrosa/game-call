@@ -49,7 +49,7 @@ func do(h http.Handler, method, target, bearer, body string) *httptest.ResponseR
 
 func login(t *testing.T, cfg config.Config) string {
 	t.Helper()
-	rec := do(NewLoginHandler(cfg), http.MethodPost, "/api/admin/login", "", `{"password":"senha-admin"}`)
+	rec := do(NewLoginHandler(cfg, nil), http.MethodPost, "/api/admin/login", "", `{"password":"senha-admin"}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("login: status %d: %s", rec.Code, rec.Body.String())
 	}
@@ -61,14 +61,14 @@ func login(t *testing.T, cfg config.Config) string {
 }
 
 func TestLogin_senhaErrada(t *testing.T) {
-	rec := do(NewLoginHandler(testCfg()), http.MethodPost, "/api/admin/login", "", `{"password":"errada"}`)
+	rec := do(NewLoginHandler(testCfg(), nil), http.MethodPost, "/api/admin/login", "", `{"password":"errada"}`)
 	if rec.Code != http.StatusUnauthorized || strings.Contains(rec.Body.String(), "token") {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 }
 
 func TestLogin_entradasRuins(t *testing.T) {
-	h := NewLoginHandler(testCfg())
+	h := NewLoginHandler(testCfg(), nil)
 	if rec := do(h, http.MethodPost, "/x", "", `{nope`); rec.Code != http.StatusBadRequest {
 		t.Errorf("JSON ruim: status %d", rec.Code)
 	}
