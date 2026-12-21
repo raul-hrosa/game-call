@@ -86,7 +86,7 @@ func TestCloseSession_soUmaVez(t *testing.T) {
 	}
 }
 
-func TestFindOpenSession_maisRecente(t *testing.T) {
+func TestFindSession_prefereAbertaMaisRecente(t *testing.T) {
 	s := openTemp(t)
 	ctx := context.Background()
 	mustJoin(t, s, "PA_1", "a", t0)
@@ -99,8 +99,8 @@ func TestFindOpenSession_maisRecente(t *testing.T) {
 	var got int64
 	var ok, okNone bool
 	s.InTx(ctx, func(tx *Tx) error {
-		got, ok, _ = tx.FindOpenSession(ctx, "a")
-		_, okNone, _ = tx.FindOpenSession(ctx, "ninguem")
+		got, ok, _ = tx.FindSession(ctx, "a")
+		_, okNone, _ = tx.FindSession(ctx, "ninguem")
 		return nil
 	})
 	if !ok || got != newest {
@@ -108,6 +108,25 @@ func TestFindOpenSession_maisRecente(t *testing.T) {
 	}
 	if okNone {
 		t.Fatal("identidade desconhecida não deveria achar sessão")
+	}
+}
+
+func TestFindSession_semAbertaUsaAFechadaMaisRecente(t *testing.T) {
+	s := openTemp(t)
+	ctx := context.Background()
+	mustJoin(t, s, "PA_1", "a", t0)
+	newest := mustJoin(t, s, "PA_2", "a", t0.Add(time.Hour))
+	s.InTx(ctx, func(tx *Tx) error {
+		if err := tx.CloseSession(ctx, "PA_1", t0.Add(time.Minute), "left"); err != nil {
+			return err
+		}
+		return tx.CloseSession(ctx, "PA_2", t0.Add(2*time.Hour), "left")
+	})
+	var got int64
+	var ok bool
+	s.InTx(ctx, func(tx *Tx) error { got, ok, _ = tx.FindSession(ctx, "a"); return nil })
+	if !ok || got != newest {
+		t.Fatalf("got=%d ok=%v, queria a fechada mais recente %d", got, ok, newest)
 	}
 }
 

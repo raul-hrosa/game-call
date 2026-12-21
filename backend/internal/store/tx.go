@@ -57,11 +57,15 @@ func (t *Tx) CloseSession(ctx context.Context, sid string, leftAt time.Time, rea
 	return err
 }
 
-// FindOpenSession devolve a sessão aberta mais recente da identidade.
-func (t *Tx) FindOpenSession(ctx context.Context, identity string) (id int64, ok bool, err error) {
+// FindSession devolve a sessão da identidade a que um evento do navegador
+// pertence: a aberta mais recente ou, se não há aberta, a fechada mais recente.
+// A identidade leva um sufixo aleatório por token, então a última sessão dela é
+// a certa; e o último lote de uma aba que fecha costuma chegar depois do
+// participant_left, quando a sessão já está fechada.
+func (t *Tx) FindSession(ctx context.Context, identity string) (id int64, ok bool, err error) {
 	err = t.tx.QueryRowContext(ctx, `
-		SELECT id FROM sessions WHERE identity = ? AND left_at IS NULL
-		ORDER BY joined_at DESC, id DESC LIMIT 1`, identity).Scan(&id)
+		SELECT id FROM sessions WHERE identity = ?
+		ORDER BY (left_at IS NULL) DESC, joined_at DESC, id DESC LIMIT 1`, identity).Scan(&id)
 	if err == sql.ErrNoRows {
 		return 0, false, nil
 	}
