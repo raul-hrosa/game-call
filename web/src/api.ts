@@ -42,19 +42,21 @@ export async function fetchToken(name: string, password: string): Promise<TokenR
 }
 
 /**
- * Relata eventos da chamada ao backend. Usa o token da sala como credencial e
- * nunca lança: falhar aqui não pode atrapalhar a conversa.
+ * Relata eventos da chamada ao backend, com o token da sala como credencial.
+ * Nunca lança. Devolve true se não adianta reenviar (entregue, ou recusado com
+ * 4xx) e false se vale tentar de novo (rede fora, 5xx, 429).
  */
-export async function sendEvents(token: string, events: ClientEvent[]): Promise<void> {
+export async function sendEvents(token: string, events: ClientEvent[]): Promise<boolean> {
   try {
-    await fetch(`${base}/api/events`, {
+    const res = await fetch(`${base}/api/events`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ events }),
       keepalive: true,
     })
+    return !(res.status >= 500 || res.status === 429)
   } catch {
-    // sem rede: o evento se perde, e tudo bem
+    return false
   }
 }
 

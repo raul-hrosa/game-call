@@ -4,7 +4,7 @@ import { createReporter } from './sessionReporter'
 
 let nowMs = 1_700_000_000_000
 let idSeq = 0
-const send = vi.fn<(e: ClientEvent[]) => Promise<void>>()
+const send = vi.fn<(e: ClientEvent[]) => Promise<boolean>>()
 
 function make(opts: { maxBatch?: number; flushEvery?: number } = {}) {
   return createReporter({ send, now: () => nowMs, newId: () => `id${++idSeq}`, ...opts })
@@ -15,7 +15,7 @@ beforeEach(() => {
   nowMs = 1_700_000_000_000
   idSeq = 0
   send.mockReset()
-  send.mockResolvedValue(undefined)
+  send.mockResolvedValue(true)
 })
 afterEach(() => vi.useRealTimers())
 
@@ -81,14 +81,43 @@ describe('createReporter', () => {
     r.stop()
   })
 
-  it('falha de envio não lança erro e o lote não é reenviado', async () => {
-    send.mockRejectedValue(new Error('rede'))
-    const r = make({ maxBatch: 2 })
+  it('falha de envio mantém o lote e o reenvia com os mesmos ids', async () => {
+    send.mockResolvedValueOnce(false)
+    const r = make({ maxBatch: 2, flushEvery: 5000 })
     r.track('reconnecting')
     r.track('reconnected') // dispara o envio que falha
     await vi.advanceTimersByTimeAsync(0)
-    await expect(r.flush()).resolves.toBeUndefined()
     expect(send).toHaveBeenCalledTimes(1)
+    const first = send.mock.calls[0][0]
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1][0]).toEqual(first)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(send).toHaveBeenCalledTimes(2) // entregue: não repete
+    r.stop()
+  })
+
+  it('send que lança também é tratado como falha, sem erro para fora', async () => {
+    send.mockRejectedValueOnce(new Error('rede'))
+    const r = make()
+    r.track('reconnecting')
+    await expect(r.flush()).resolves.toBeUndefined()
+    await r.flush()
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1][0].map((e) => e.id)).toEqual(['id1'])
+    r.stop()
+  })
+
+  it('guarda no máximo 100 eventos pendentes, descartando os mais antigos', async () => {
+    send.mockResolvedValue(false)
+    const r = make({ maxBatch: 1000 })
+    for (let i = 0; i < 150; i++) r.track('reconnecting')
+    await r.flush() // falha: devolve à fila, já limitada
+    await r.flush()
+    const retried = send.mock.calls[1][0]
+    expect(retried).toHaveLength(100)
+    expect(retried[0].id).toBe('id51')
+    expect(retried[99].id).toBe('id150')
     r.stop()
   })
 })
