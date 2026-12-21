@@ -98,8 +98,9 @@ func TestEvents_recusaPorMetodoNaoConta(t *testing.T) {
 	if rec != http.StatusMethodNotAllowed {
 		t.Fatalf("status %d", rec)
 	}
-	if n := metricstest.SeriesCount(t, reg, "videocall_browser_batches_rejected_total"); n != 0 {
-		t.Errorf("405 não é um lote recusado, mas há %d séries", n)
+	// as séries de recusa existem com zero desde o início; o 405 não soma nenhuma
+	if v := metricstest.Value(t, reg, "videocall_browser_batches_rejected_total"); v != 0 {
+		t.Errorf("405 não é um lote recusado, mas a soma é %v", v)
 	}
 }
 
