@@ -96,11 +96,11 @@ func main() {
 	m := metrics.New(metrics.NewRegistry())
 	runner := &worker.Runner{
 		Store: st, Queue: queue, SweepEvery: 30 * time.Second, Log: log,
-		Proc: &worker.Processor{Store: st, Log: log},
+		Proc: &worker.Processor{Store: st, Log: log, Metrics: m},
 	}
 	reaper := &worker.Reaper{
 		Store: st, StaleAfter: cfg.StaleAfter, Retention: time.Duration(cfg.RetentionDays) * 24 * time.Hour,
-		Every: time.Minute, Log: log,
+		Every: time.Minute, Log: log, Metrics: m,
 	}
 	var bg sync.WaitGroup
 	bg.Add(2)

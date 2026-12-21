@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"videocall/internal/metrics"
 	"videocall/internal/store"
 )
 
@@ -21,6 +22,8 @@ type Processor struct {
 	// MaxAttempts é quantas vezes um evento do navegador espera pela sessão
 	// antes de virar órfão (padrão 6).
 	MaxAttempts int
+	// Metrics é opcional: nulo = sem métricas.
+	Metrics *metrics.Metrics
 }
 
 // livekitPayload é o payload gravado pelos eventos de origem "livekit".
@@ -50,37 +53,60 @@ func (p *Processor) Apply(ctx context.Context, ev store.RawEvent) error {
 	if ev.ProcessedAt != nil {
 		return nil
 	}
-	return p.Store.InTx(ctx, func(tx *store.Tx) error {
-		switch ev.Type {
-		case "participant_joined":
-			if ev.ParticipantSID == "" {
-				p.Log.Warn("evento sem participant_sid ignorado", "type", ev.Type, "raw_id", ev.ID)
-				break
-			}
-			if _, err := tx.UpsertJoin(ctx, p.join(ev)); err != nil {
-				return err
-			}
-		case "participant_left":
-			if err := p.leave(ctx, tx, ev, "left"); err != nil {
-				return err
-			}
-		case "participant_connection_aborted":
-			if err := p.leave(ctx, tx, ev, "aborted"); err != nil {
-				return err
-			}
-		case "reconnecting", "reconnected", "connection_quality", "media_error", "device_changed":
-			waiting, err := p.attach(ctx, tx, ev)
-			if err != nil {
-				return err
-			}
-			if waiting {
-				return nil // sem MarkProcessed: a varredura tenta de novo
-			}
-		default:
-			p.Log.Warn("tipo de evento desconhecido ignorado", "type", ev.Type, "raw_id", ev.ID)
-		}
-		return tx.MarkProcessed(ctx, ev.ID, p.now())
+	start := time.Now()
+	result := metrics.ResultApplied
+	err := p.Store.InTx(ctx, func(tx *store.Tx) error {
+		var err error
+		result, err = p.apply(ctx, tx, ev)
+		return err
 	})
+	if err != nil {
+		result = metrics.ResultError
+	}
+	p.Metrics.EventApplied(ev.Type, result, time.Since(start))
+	return err
+}
+
+// apply faz o trabalho de Apply dentro da transação e diz o que aconteceu:
+// applied, waiting, orphaned ou ignored.
+func (p *Processor) apply(ctx context.Context, tx *store.Tx, ev store.RawEvent) (string, error) {
+	result := metrics.ResultApplied
+	switch ev.Type {
+	case "participant_joined":
+		if ev.ParticipantSID == "" {
+			p.Log.Warn("evento sem participant_sid ignorado", "type", ev.Type, "raw_id", ev.ID)
+			result = metrics.ResultIgnored
+			break
+		}
+		if _, err := tx.UpsertJoin(ctx, p.join(ev)); err != nil {
+			return "", err
+		}
+	case "participant_left":
+		r, err := p.leave(ctx, tx, ev, "left")
+		if err != nil {
+			return "", err
+		}
+		result = r
+	case "participant_connection_aborted":
+		r, err := p.leave(ctx, tx, ev, "aborted")
+		if err != nil {
+			return "", err
+		}
+		result = r
+	case "reconnecting", "reconnected", "connection_quality", "media_error", "device_changed":
+		r, err := p.attach(ctx, tx, ev)
+		if err != nil {
+			return "", err
+		}
+		if r == metrics.ResultWaiting {
+			return r, nil // sem MarkProcessed: a varredura tenta de novo
+		}
+		result = r
+	default:
+		p.Log.Warn("tipo de evento desconhecido ignorado", "type", ev.Type, "raw_id", ev.ID)
+		result = metrics.ResultIgnored
+	}
+	return result, tx.MarkProcessed(ctx, ev.ID, p.now())
 }
 
 // join monta a entrada a partir do evento; o payload tem prioridade sobre o
@@ -101,32 +127,35 @@ func (p *Processor) join(ev store.RawEvent) store.Join {
 
 // leave cria a sessão se ela ainda não existe (saída chegou antes da entrada)
 // e a fecha com o motivo dado.
-func (p *Processor) leave(ctx context.Context, tx *store.Tx, ev store.RawEvent, reason string) error {
+func (p *Processor) leave(ctx context.Context, tx *store.Tx, ev store.RawEvent, reason string) (string, error) {
 	if ev.ParticipantSID == "" {
 		p.Log.Warn("evento sem participant_sid ignorado", "type", ev.Type, "raw_id", ev.ID)
-		return nil
+		return metrics.ResultIgnored, nil
 	}
 	if _, err := tx.UpsertJoin(ctx, p.join(ev)); err != nil {
-		return err
+		return "", err
 	}
-	return tx.CloseSession(ctx, ev.ParticipantSID, ev.OccurredAt, reason)
+	return metrics.ResultApplied, tx.CloseSession(ctx, ev.ParticipantSID, ev.OccurredAt, reason)
 }
 
 // attach liga um evento do navegador à sessão aberta da identidade. Devolve
-// waiting=true quando ainda não há sessão e o evento deve esperar.
-func (p *Processor) attach(ctx context.Context, tx *store.Tx, ev store.RawEvent) (waiting bool, err error) {
+// waiting quando ainda não há sessão e o evento deve esperar, orphaned quando
+// passou do limite de tentativas, applied quando achou a sessão.
+func (p *Processor) attach(ctx context.Context, tx *store.Tx, ev store.RawEvent) (string, error) {
 	id, ok, err := tx.FindOpenSession(ctx, ev.Identity)
 	if err != nil {
-		return false, err
+		return "", err
 	}
 	se := store.SessionEvent{Type: ev.Type, OccurredAt: ev.OccurredAt, Detail: ev.Payload}
+	result := metrics.ResultApplied
 	switch {
 	case ok:
 		se.SessionID = &id
 	case ev.Attempts < p.maxAttempts():
-		return true, tx.BumpAttempts(ctx, ev.ID)
+		return metrics.ResultWaiting, tx.BumpAttempts(ctx, ev.ID)
 	default:
 		p.Log.Info("evento do navegador sem sessão virou órfão", "type", ev.Type, "raw_id", ev.ID)
+		result = metrics.ResultOrphaned
 	}
-	return false, tx.InsertSessionEvent(ctx, se)
+	return result, tx.InsertSessionEvent(ctx, se)
 }
