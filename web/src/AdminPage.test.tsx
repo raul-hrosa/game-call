@@ -75,6 +75,21 @@ describe('AdminPage', () => {
     expect(mockedFetch.mock.calls[1][1].headers.Authorization).toBe('Bearer tok-admin')
   })
 
+  it('sessão reconciliada aparece como saída estimada', async () => {
+    route({
+      'POST /api/admin/login': () => json(200, { token: 'tok-admin' }),
+      'GET /api/admin/sessions': () =>
+        json(200, {
+          sessions: [sess(1, { name: 'Bia', left_at: T0 + 90_000, end_reason: 'reconciled' })],
+          next_before: null,
+        }),
+    })
+    render(<AdminPage />)
+    await login()
+    const bia = (await screen.findByText('Bia')).closest('tr')!
+    expect(within(bia).getByText('Saiu (estimado)')).toBeInTheDocument()
+  })
+
   it('nome com HTML aparece como texto, sem criar elementos', async () => {
     route({
       'POST /api/admin/login': () => json(200, { token: 't' }),

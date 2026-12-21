@@ -66,7 +66,7 @@ export type AdminSession = {
   identity: string
   joinedAt: Date
   leftAt: Date | null // null = em andamento
-  endReason: string // 'left' | 'aborted' | 'timeout' | ''
+  endReason: string // 'left' | 'aborted' | 'timeout' | 'reconciled' | ''
   reconnects: number
   mediaErrors: number
 }
