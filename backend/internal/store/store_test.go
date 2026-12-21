@@ -65,3 +65,23 @@ func TestOpen_fechadoFalhaNoPing(t *testing.T) {
 		t.Fatal("Ping num banco fechado deveria falhar")
 	}
 }
+
+// Os pragmas vão na string de conexão e um erro de digitação ali seria ignorado
+// em silêncio: sem WAL, sem chaves estrangeiras ou sem espera por trava o banco
+// funciona nos testes e falha sob carga.
+func TestOpen_aplicaOsPragmas(t *testing.T) {
+	s := openTemp(t)
+	for pragma, want := range map[string]string{
+		"journal_mode": "wal",
+		"foreign_keys": "1",
+		"busy_timeout": "5000",
+	} {
+		var got string
+		if err := s.db.QueryRow(`PRAGMA ` + pragma).Scan(&got); err != nil {
+			t.Fatalf("PRAGMA %s: %v", pragma, err)
+		}
+		if got != want {
+			t.Errorf("PRAGMA %s = %q, quero %q", pragma, got, want)
+		}
+	}
+}

@@ -97,6 +97,12 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
     else setError(err instanceof Error ? err.message : 'Erro inesperado.')
   }
 
+  function refresh() {
+    setLoading(true)
+    setError('')
+    setReloads((n) => n + 1)
+  }
+
   function loadMore(before: number) {
     setLoading(true)
     setError('')
@@ -112,8 +118,6 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
   // primeira página: ao entrar e a cada "Atualizar"
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
-    setError('')
     fetchAdminSessions(token)
       .then((page) => {
         if (cancelled) return
@@ -134,7 +138,7 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
       <header className="admin__header">
         <h1>Histórico da sala</h1>
         <div className="admin__actions">
-          <button onClick={() => setReloads((n) => n + 1)} disabled={loading}>
+          <button onClick={refresh} disabled={loading}>
             Atualizar
           </button>
           <button onClick={() => onExit('')}>Sair</button>
