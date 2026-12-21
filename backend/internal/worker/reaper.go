@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"videocall/internal/metrics"
 	"videocall/internal/store"
 )
 
@@ -17,6 +18,7 @@ type Reaper struct {
 	Every      time.Duration
 	Now        func() time.Time
 	Log        *slog.Logger
+	Metrics    *metrics.Metrics // opcional: nulo = sem métricas
 }
 
 func (r *Reaper) now() time.Time {
@@ -33,6 +35,7 @@ func (r *Reaper) Once(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	r.Metrics.SessionsTimedOut(closed)
 	if closed > 0 {
 		r.Log.Warn("sessões presas fechadas por timeout", "count", closed)
 	}
@@ -40,6 +43,7 @@ func (r *Reaper) Once(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	r.Metrics.SessionsPurged(purged)
 	if purged > 0 {
 		r.Log.Info("sessões antigas apagadas", "count", purged)
 	}
