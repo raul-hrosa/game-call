@@ -17,9 +17,12 @@ import (
 
 	"github.com/livekit/protocol/auth"
 	"github.com/livekit/protocol/livekit"
+	"github.com/prometheus/client_golang/prometheus"
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"videocall/internal/config"
+	"videocall/internal/metrics"
+	"videocall/internal/metrics/metricstest"
 	"videocall/internal/store"
 	"videocall/internal/worker"
 )
@@ -37,6 +40,7 @@ type app struct {
 	st  *store.Store
 	q   *worker.Queue
 	buf *bytes.Buffer
+	reg *prometheus.Registry
 }
 
 func newApp(t *testing.T) *app {
@@ -49,7 +53,9 @@ func newApp(t *testing.T) *app {
 	buf := &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(buf, nil))
 	q := worker.NewQueue(16)
-	return &app{h: newServer(testCfg(), st, q, log), st: st, q: q, buf: buf}
+	reg := prometheus.NewRegistry()
+	m := metrics.New(reg)
+	return &app{h: newServer(testCfg(), st, q, log, m), st: st, q: q, buf: buf, reg: reg}
 }
 
 func (a *app) do(method, target, bearer, body string, hdr ...string) *httptest.ResponseRecorder {
@@ -223,5 +229,18 @@ func TestEndToEnd_sessaoApareceNaListaDoAdmin(t *testing.T) {
 			t.Fatalf("a sessão completa não apareceu na lista: %s", rec.Body.String())
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestNewServer_contaRequisicoesPorRota(t *testing.T) {
+	a := newApp(t)
+	a.do("GET", "/healthz", "", "")
+	a.do("GET", "/api/admin/sessions/42/events", "", "")
+	if got := metricstest.Value(t, a.reg, "videocall_http_requests_total", "route", "/healthz", "method", "GET", "code", "200"); got != 1 {
+		t.Errorf("/healthz = %v, quero 1", got)
+	}
+	// O id da sessão não pode virar rótulo: a rota é o padrão do mux.
+	if got := metricstest.Value(t, a.reg, "videocall_http_requests_total", "route", "/api/admin/sessions/{id}/events", "code", "401"); got != 1 {
+		t.Errorf("rota com {id} = %v, quero 1 em 401", got)
 	}
 }
