@@ -15,9 +15,26 @@ type RoomLike = {
  * Nunca envia ids nem rótulos de dispositivo: só o tipo (câmera, microfone...).
  */
 export function bindRoomEvents(room: RoomLike, reporter: Pick<Reporter, 'track'>): () => void {
+  // O LiveKit emite SignalReconnecting numa queda curta (a conexão é retomada) e
+  // Reconnecting quando a mídia também precisa refazer; os dois podem vir na
+  // mesma interrupção. Registra-se só o primeiro de cada interrupção.
+  let interrupted = false
+  const onInterrupted = () => {
+    if (interrupted) return
+    interrupted = true
+    reporter.track('reconnecting')
+  }
   const handlers: [string, Listener][] = [
-    [RoomEvent.Reconnecting, () => reporter.track('reconnecting')],
-    [RoomEvent.Reconnected, () => reporter.track('reconnected')],
+    [RoomEvent.SignalReconnecting, onInterrupted],
+    [RoomEvent.Reconnecting, onInterrupted],
+    [
+      RoomEvent.Reconnected,
+      () => {
+        interrupted = false
+        reporter.track('reconnected')
+      },
+    ],
+    [RoomEvent.Disconnected, () => { interrupted = false }],
     [
       RoomEvent.ConnectionQualityChanged,
       (quality: ConnectionQuality, participant: Pick<Participant, 'isLocal'>) => {
