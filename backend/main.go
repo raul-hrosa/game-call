@@ -54,11 +54,11 @@ func newServer(cfg config.Config, st *store.Store, q *worker.Queue, log *slog.Lo
 
 	mux := http.NewServeMux()
 	mux.Handle("/api/token", cors(httpx.RateLimit(10, token.NewHandler(cfg))))
-	mux.Handle("/api/events", cors(ingest.NewEventsHandler(cfg, st, q, log)))
+	mux.Handle("/api/events", cors(ingest.NewEventsHandler(cfg, st, q, log, m)))
 	mux.Handle("/api/admin/login", cors(httpx.RateLimit(5, admin.NewLoginHandler(cfg))))
 	mux.Handle("/api/admin/sessions", cors(admin.RequireAdmin(cfg, admin.NewSessionsHandler(st))))
 	mux.Handle("/api/admin/sessions/{id}/events", cors(admin.RequireAdmin(cfg, admin.NewSessionEventsHandler(st))))
-	mux.Handle("/api/livekit/webhook", ingest.NewWebhookHandler(cfg, st, q, log))
+	mux.Handle("/api/livekit/webhook", ingest.NewWebhookHandler(cfg, st, q, log, m))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
