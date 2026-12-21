@@ -213,12 +213,26 @@ func TestEvents_limitePorIdentidade(t *testing.T) {
 	h := NewEventsHandler(cfg, st, &fakeQ{}, slog.Default())
 	rafa := roomToken(t, cfg.RoomName, "Rafa-1", time.Hour, cfg.APISecret)
 	ana := roomToken(t, cfg.RoomName, "Ana-1", time.Hour, cfg.APISecret)
-	var last int
-	for i := 0; i < 121; i++ {
-		last = postEvents(h, rafa, batch(evJSON(fmt.Sprint("e", i), "reconnected", nowMs(), `{}`))).Code
+	// O limitador é um balde de 120 fichas que reabastece 2 por segundo. Em vez de
+	// supor que 121 requisições cabem antes de qualquer reabastecimento (depende
+	// da velocidade da máquina), conta quantas passaram e compara com o teto
+	// que o tempo decorrido permite.
+	const sent = 160
+	start := time.Now()
+	accepted, limited := 0, 0
+	for i := 0; i < sent; i++ {
+		switch postEvents(h, rafa, batch(evJSON(fmt.Sprint("e", i), "reconnected", nowMs(), `{}`))).Code {
+		case http.StatusAccepted:
+			accepted++
+		case http.StatusTooManyRequests:
+			limited++
+		default:
+			t.Fatalf("status inesperado na requisição %d", i)
+		}
 	}
-	if last != http.StatusTooManyRequests {
-		t.Fatalf("121ª requisição: status %d, queria 429", last)
+	ceiling := 120 + int(time.Since(start).Seconds()*2) + 1
+	if accepted > ceiling || limited == 0 || accepted+limited != sent {
+		t.Fatalf("aceitas=%d (teto %d), limitadas=%d de %d", accepted, ceiling, limited, sent)
 	}
 	if rec := postEvents(h, ana, batch(evJSON("a1", "reconnected", nowMs(), `{}`))); rec.Code != http.StatusAccepted {
 		t.Fatalf("outra identidade: status %d, queria 202", rec.Code)
