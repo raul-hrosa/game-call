@@ -112,3 +112,32 @@ func (s *Store) PurgeBefore(ctx context.Context, cutoff time.Time) (int64, error
 	})
 	return removed, err
 }
+
+// Stats resume o estado do banco para as métricas.
+type Stats struct {
+	Pending         int64      // eventos brutos ainda sem processed_at
+	OldestPendingAt *time.Time // received_at do mais antigo pendente; nil se não há
+	OpenSessions    int64      // sessões com left_at nulo
+}
+
+// Stats lê os três números numa única consulta.
+func (s *Store) Stats(ctx context.Context) (Stats, error) {
+	var (
+		st     Stats
+		oldest sql.NullInt64
+	)
+	err := s.db.QueryRowContext(ctx, `
+		SELECT
+		  (SELECT count(*) FROM events_raw WHERE processed_at IS NULL),
+		  (SELECT min(received_at) FROM events_raw WHERE processed_at IS NULL),
+		  (SELECT count(*) FROM sessions WHERE left_at IS NULL)`).
+		Scan(&st.Pending, &oldest, &st.OpenSessions)
+	if err != nil {
+		return Stats{}, err
+	}
+	if oldest.Valid {
+		t := time.UnixMilli(oldest.Int64)
+		st.OldestPendingAt = &t
+	}
+	return st, nil
+}
