@@ -138,11 +138,12 @@ func (p *Processor) leave(ctx context.Context, tx *store.Tx, ev store.RawEvent, 
 	return metrics.ResultApplied, tx.CloseSession(ctx, ev.ParticipantSID, ev.OccurredAt, reason)
 }
 
-// attach liga um evento do navegador à sessão aberta da identidade. Devolve
+// attach liga um evento do navegador à sessão da identidade (aberta, ou a última
+// fechada). Devolve
 // waiting quando ainda não há sessão e o evento deve esperar, orphaned quando
 // passou do limite de tentativas, applied quando achou a sessão.
 func (p *Processor) attach(ctx context.Context, tx *store.Tx, ev store.RawEvent) (string, error) {
-	id, ok, err := tx.FindOpenSession(ctx, ev.Identity)
+	id, ok, err := tx.FindSession(ctx, ev.Identity)
 	if err != nil {
 		return "", err
 	}

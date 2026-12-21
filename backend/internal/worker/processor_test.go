@@ -165,6 +165,24 @@ func TestApply_eventoDoNavegadorEsperaSessao(t *testing.T) {
 	}
 }
 
+// Ao fechar a aba o último lote do navegador costuma chegar depois do
+// participant_left: ele pertence à sessão que acabou de fechar, não é órfão.
+func TestApply_eventoDepoisDaSaidaVaiParaASessaoFechada(t *testing.T) {
+	e := newEnv(t)
+	e.apply(e.raw("livekit", "participant_joined", "Rafa-1", "PA_1", t0, joinedPayload("Rafa", t0)))
+	e.apply(e.raw("livekit", "participant_left", "Rafa-1", "PA_1", t0.Add(time.Minute), `{}`))
+	ev := e.apply(e.raw("browser", "reconnected", "Rafa-1", "", t0.Add(time.Minute+time.Second), `{}`))
+	if ev.ProcessedAt == nil {
+		t.Fatal("deveria ser aplicado de uma vez, sem esperar")
+	}
+	if n := e.count(`SELECT count(*) FROM session_events WHERE session_id IS NULL`); n != 0 {
+		t.Fatalf("órfãos = %d, queria 0", n)
+	}
+	if n := e.sessions()[0].Reconnects; n != 1 {
+		t.Fatalf("reconnects = %d, queria 1", n)
+	}
+}
+
 func TestApply_orfaoAposLimite(t *testing.T) {
 	e := newEnv(t) // MaxAttempts = 2
 	br := e.raw("browser", "media_error", "Fantasma-1", "", t0, `{"kind":"camera"}`)
