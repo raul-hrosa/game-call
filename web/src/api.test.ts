@@ -63,10 +63,21 @@ describe('sendEvents', () => {
     expect(JSON.parse(init.body)).toEqual({ events })
   })
 
-  it('não lança com a rede fora nem com resposta de erro', async () => {
+  it('devolve true quando entregue ou recusado de forma definitiva (4xx)', async () => {
+    mockFetch(202, {})
+    await expect(sendEvents('tok', events)).resolves.toBe(true)
+    mockFetch(400, {})
+    await expect(sendEvents('tok', events)).resolves.toBe(true) // reenviar não adiantaria
+    mockFetch(401, {})
+    await expect(sendEvents('tok', events)).resolves.toBe(true)
+  })
+
+  it('devolve false, sem lançar, com a rede fora, 5xx ou 429', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('network')))
-    await expect(sendEvents('tok', events)).resolves.toBeUndefined()
+    await expect(sendEvents('tok', events)).resolves.toBe(false)
     mockFetch(500, {})
-    await expect(sendEvents('tok', events)).resolves.toBeUndefined()
+    await expect(sendEvents('tok', events)).resolves.toBe(false)
+    mockFetch(429, {})
+    await expect(sendEvents('tok', events)).resolves.toBe(false)
   })
 })

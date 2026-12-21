@@ -9,7 +9,8 @@ export type Reporter = {
 }
 
 type Options = {
-  send: (events: ClientEvent[]) => Promise<void>
+  /** true = entregue (ou inútil reenviar); false = tentar de novo depois */
+  send: (events: ClientEvent[]) => Promise<boolean>
   now: () => number
   newId: () => string
   flushEvery?: number
@@ -17,18 +18,22 @@ type Options = {
 }
 
 const QUALITY_MIN_GAP = 10_000
+const MAX_PENDING = 100
 
 /**
  * Junta eventos em lotes e os envia ao atingir maxBatch ou a cada flushEvery.
  * A qualidade da conexão oscila muito: só vale quando muda e no máximo uma vez
  * a cada 10 s; um valor que chegou cedo demais espera o próximo flush.
- * Falha no envio descarta o lote em silêncio.
+ * Se o envio falha (rede fora, por exemplo) o lote volta para o começo da fila e
+ * sai de novo no próximo ciclo; o servidor ignora ids repetidos. Guardam-se no
+ * máximo 100 eventos, descartando os mais antigos.
  */
 export function createReporter({ send, now, newId, flushEvery = 5000, maxBatch = 10 }: Options): Reporter {
   let queue: ClientEvent[] = []
   let lastQuality: string | undefined
   let lastQualityAt = -Infinity
   let pendingQuality: string | undefined
+  let lastFailAt = -Infinity
 
   function push(type: EventType, detail?: Record<string, string>) {
     queue.push({ id: newId(), type, at: now(), detail })
@@ -52,10 +57,15 @@ export function createReporter({ send, now, newId, flushEvery = 5000, maxBatch =
     if (queue.length === 0) return
     const batch = queue
     queue = []
+    let delivered = false
     try {
-      await send(batch)
+      delivered = await send(batch)
     } catch {
-      // o lote é descartado: relatar é opcional
+      // trata como falha
+    }
+    if (!delivered) {
+      lastFailAt = now()
+      queue = [...batch, ...queue].slice(-MAX_PENDING)
     }
   }
 
@@ -68,7 +78,8 @@ export function createReporter({ send, now, newId, flushEvery = 5000, maxBatch =
     } else {
       push(type, detail)
     }
-    if (queue.length >= maxBatch) void flush()
+    // depois de uma falha só o relógio tenta de novo: evita martelar a rede fora do ar
+    if (queue.length >= maxBatch && now() - lastFailAt >= flushEvery) void flush()
   }
 
   return { track, flush, stop: () => clearInterval(timer) }

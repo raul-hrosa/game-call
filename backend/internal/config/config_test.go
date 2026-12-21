@@ -117,3 +117,16 @@ func TestLoad_valoresInvalidos(t *testing.T) {
 		}
 	}
 }
+
+func TestLoad_segredosDoAdminNaoPodemSerOsDaSala(t *testing.T) {
+	env := fullEnv()
+	env["ADMIN_PASSWORD"] = env["ROOM_PASSWORD"]
+	if _, err := Load(envFrom(env)); err == nil || !strings.Contains(err.Error(), "ADMIN_PASSWORD") {
+		t.Errorf("ADMIN_PASSWORD igual a ROOM_PASSWORD deveria dar erro citando ADMIN_PASSWORD, veio %v", err)
+	}
+	env = fullEnv()
+	env["LIVEKIT_API_SECRET"] = goodSecret
+	if _, err := Load(envFrom(env)); err == nil || !strings.Contains(err.Error(), "ADMIN_JWT_SECRET") {
+		t.Errorf("ADMIN_JWT_SECRET igual a LIVEKIT_API_SECRET deveria dar erro citando ADMIN_JWT_SECRET, veio %v", err)
+	}
+}

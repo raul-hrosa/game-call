@@ -62,6 +62,13 @@ func Load(getenv func(string) string) (Config, error) {
 		invalid = append(invalid, fmt.Sprintf("ADMIN_JWT_SECRET (mínimo %d caracteres)", minAdminSecretLen))
 	}
 
+	if cfg.AdminPassword != "" && cfg.AdminPassword == cfg.RoomPassword {
+		invalid = append(invalid, "ADMIN_PASSWORD (não pode ser igual a ROOM_PASSWORD)")
+	}
+	if cfg.AdminJWTSecret != "" && cfg.AdminJWTSecret == cfg.APISecret {
+		invalid = append(invalid, "ADMIN_JWT_SECRET (não pode ser igual a LIVEKIT_API_SECRET)")
+	}
+
 	cfg.StaleAfter = 12 * time.Hour
 	if v := strings.TrimSpace(getenv("STALE_AFTER")); v != "" {
 		d, err := time.ParseDuration(v)
