@@ -4,10 +4,12 @@ import { useState } from 'react'
 export type JoinChoices = LocalUserChoices
 
 type Props = {
+  roomName: string
+  closed?: boolean
   onJoin: (choices: JoinChoices, password: string) => Promise<void>
 }
 
-export default function JoinPage({ onJoin }: Props) {
+export default function JoinPage({ roomName, closed = false, onJoin }: Props) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
 
@@ -26,7 +28,8 @@ export default function JoinPage({ onJoin }: Props) {
 
   return (
     <main className="join" data-lk-theme="default">
-      <h1>Sala dos amigos</h1>
+      <h1>{roomName}</h1>
+      {closed && <p role="status">Esta sala está fechada no momento.</p>}
       <div className="join__password">
         <label htmlFor="senha">Senha da sala</label>
         <input

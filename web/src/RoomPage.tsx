@@ -2,6 +2,7 @@ import { LiveKitRoom } from '@livekit/components-react'
 import type { JoinChoices } from './JoinPage'
 import { reportError } from './errorReporting'
 import RoomLayout from './RoomLayout'
+import RoomSounds from './RoomSounds'
 import { SessionReporter } from './useSessionReporter'
 
 type Props = {
@@ -32,7 +33,8 @@ export default function RoomPage({ token, serverUrl, choices, onDisconnected }: 
       }}
     >
       <SessionReporter token={token} />
-      <RoomLayout />
+      <RoomSounds />
+      <RoomLayout token={token} />
     </LiveKitRoom>
   )
 }
