@@ -43,6 +43,9 @@ type Config struct {
 	// SentryDSN é o endereço do projeto no Sentry; vazio desliga o envio de erros.
 	SentryDSN         string
 	SentryEnvironment string
+	// TrustProxy (TRUST_PROXY=true) manda o limite por IP ler o IP real do
+	// cabeçalho X-Forwarded-For. Só ligue com um proxy seu na frente (Caddy).
+	TrustProxy bool
 }
 
 // Load lê a configuração usando getenv. PORT, DB_PATH, STALE_AFTER, QUEUE_SIZE,
@@ -109,6 +112,8 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	cfg.QueueSize = positiveInt(getenv, "QUEUE_SIZE", 256, &invalid)
 	cfg.RetentionDays = positiveInt(getenv, "RETENTION_DAYS", 90, &invalid)
+
+	cfg.TrustProxy = strings.EqualFold(strings.TrimSpace(getenv("TRUST_PROXY")), "true")
 
 	cfg.MetricsAddr = strings.TrimSpace(getenv("METRICS_ADDR"))
 	if cfg.MetricsAddr == "" {

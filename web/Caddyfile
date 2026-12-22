@@ -1,0 +1,15 @@
+# {$DOMAIN} vem do ambiente (ex.: minhasala.duckdns.org). O Caddy obtém e
+# renova o certificado HTTPS sozinho.
+{$DOMAIN} {
+	encode gzip
+
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

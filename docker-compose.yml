@@ -1,0 +1,33 @@
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    environment:
+      PORT: "8080"
+      DB_PATH: /data/videocall.db
+      TRUST_PROXY: "true"
+      ALLOWED_ORIGIN: https://${DOMAIN}
+    volumes:
+      - appdata:/data        # banco SQLite (salas, histórico, chat)
+
+  web:
+    build:
+      context: ./web
+      args:
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+    restart: unless-stopped
+    depends_on: [backend]
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data     # certificados HTTPS: não perca este volume
+      - caddy_config:/config
+
+volumes:
+  appdata:
+  caddy_data:
+  caddy_config:

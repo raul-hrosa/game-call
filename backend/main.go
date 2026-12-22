@@ -57,6 +57,10 @@ func loadDotEnv(path string) {
 // handlers, não nos padrões, para o preflight do CORS chegar até o middleware.
 func newServer(cfg config.Config, st *store.Store, q *worker.Queue, lk *lkroom.Client, log *slog.Logger, m *metrics.Metrics) http.Handler {
 	cors := func(h http.Handler) http.Handler { return httpx.CORS(cfg.AllowedOrigin, h) }
+	rateLimit := httpx.RateLimit
+	if cfg.TrustProxy {
+		rateLimit = httpx.RateLimitBehindProxy
+	}
 
 	mux := http.NewServeMux()
 	// um *lkroom.Client nulo (testes) vira Counter nulo, e não uma interface com ponteiro nulo
@@ -64,11 +68,11 @@ func newServer(cfg config.Config, st *store.Store, q *worker.Queue, lk *lkroom.C
 	if lk != nil {
 		counter = lk
 	}
-	mux.Handle("/api/token", cors(httpx.RateLimit(10, token.NewHandler(cfg, st, counter, log))))
-	mux.Handle("/api/rooms/{slug}", cors(httpx.RateLimit(60, admin.NewPublicRoomHandler(st, log))))
+	mux.Handle("/api/token", cors(rateLimit(10, token.NewHandler(cfg, st, counter, log))))
+	mux.Handle("/api/rooms/{slug}", cors(rateLimit(60, admin.NewPublicRoomHandler(st, log))))
 	mux.Handle("/api/chat", cors(chat.NewHandler(cfg, st, log)))
 	mux.Handle("/api/events", cors(ingest.NewEventsHandler(cfg, st, q, log, m)))
-	mux.Handle("/api/admin/login", cors(httpx.RateLimit(5, admin.NewLoginHandler(cfg, m))))
+	mux.Handle("/api/admin/login", cors(rateLimit(5, admin.NewLoginHandler(cfg, m))))
 	mux.Handle("/api/admin/sessions", cors(admin.RequireAdmin(cfg, admin.NewSessionsHandler(st))))
 	mux.Handle("/api/admin/sessions/{id}/events", cors(admin.RequireAdmin(cfg, admin.NewSessionEventsHandler(st))))
 	mux.Handle("/api/admin/rooms", cors(admin.RequireAdmin(cfg, admin.NewRoomsHandler(st, log))))

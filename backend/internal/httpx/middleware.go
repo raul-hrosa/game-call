@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -72,13 +73,35 @@ func (l *Limiter) Allow(key string) bool {
 // RateLimit permite perMinute requisições por minuto por IP (host de
 // RemoteAddr) e responde 429 acima disso.
 func RateLimit(perMinute int, next http.Handler) http.Handler {
+	return rateLimit(perMinute, remoteIP, next)
+}
+
+// RateLimitBehindProxy é o RateLimit para quando há um proxy seu na frente
+// (Caddy): o IP vem do último valor de X-Forwarded-For, o que o proxy
+// acrescentou. Sem proxy, qualquer cliente forjaria o cabeçalho e fugiria do
+// limite; por isso só se usa com TRUST_PROXY=true.
+func RateLimitBehindProxy(perMinute int, next http.Handler) http.Handler {
+	return rateLimit(perMinute, func(r *http.Request) string {
+		parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+		if last := strings.TrimSpace(parts[len(parts)-1]); last != "" {
+			return last
+		}
+		return remoteIP(r)
+	}, next)
+}
+
+func remoteIP(r *http.Request) string {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return ip
+}
+
+func rateLimit(perMinute int, key func(*http.Request) string, next http.Handler) http.Handler {
 	l := NewLimiter(perMinute)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			ip = r.RemoteAddr
-		}
-		if !l.Allow(ip) {
+		if !l.Allow(key(r)) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusTooManyRequests)
 			_, _ = w.Write([]byte(`{"error":"Muitas tentativas. Aguarde um minuto."}`))
