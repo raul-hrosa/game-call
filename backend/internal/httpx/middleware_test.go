@@ -29,7 +29,7 @@ func TestCORS_allowedOrigin(t *testing.T) {
 	if rec.Code != http.StatusNoContent {
 		t.Errorf("preflight status %d", rec.Code)
 	}
-	if got := rec.Header().Get("Access-Control-Allow-Methods"); got != "GET, POST, OPTIONS" {
+	if got := rec.Header().Get("Access-Control-Allow-Methods"); got != "GET, POST, PATCH, DELETE, OPTIONS" {
 		t.Errorf("Allow-Methods = %q", got)
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Headers"); got != "Content-Type, Authorization" {

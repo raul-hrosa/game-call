@@ -16,6 +16,7 @@ const (
 type sessionJSON struct {
 	ID          int64  `json:"id"`
 	Name        string `json:"name"`
+	Room        string `json:"room"`
 	Identity    string `json:"identity"`
 	JoinedAt    int64  `json:"joined_at"` // ms Unix
 	LeftAt      *int64 `json:"left_at"`   // ms Unix; null = em andamento
@@ -64,7 +65,7 @@ func NewSessionsHandler(st *store.Store) http.Handler {
 		out := make([]sessionJSON, 0, len(list))
 		for _, s := range list {
 			j := sessionJSON{
-				ID: s.ID, Name: s.Name, Identity: s.Identity, JoinedAt: s.JoinedAt.UnixMilli(),
+				ID: s.ID, Name: s.Name, Room: s.Room, Identity: s.Identity, JoinedAt: s.JoinedAt.UnixMilli(),
 				EndReason: s.EndReason, Reconnects: s.Reconnects, MediaErrors: s.MediaErrors,
 			}
 			if s.LeftAt != nil {

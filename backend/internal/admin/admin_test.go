@@ -34,6 +34,9 @@ func openStore(t *testing.T) *store.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	if _, err := st.CreateRoom(context.Background(), "sala", "Sala", "segredo", 0); err != nil {
+		t.Fatal(err)
+	}
 	return st
 }
 
@@ -102,14 +105,14 @@ func TestRequireAdmin_recusaCredenciaisErradas(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]string{
-		"sem token":            "",
-		"lixo":                 "nao-e-jwt",
-		"expirado":             sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "admin", "exp": time.Now().Add(-time.Minute).Unix()}, []byte(adminSecret)),
-		"outro segredo":        sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "admin", "exp": future}, []byte("ffffffffffffffffffffffffffffffff")),
-		"sem papel de admin":   sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "user", "exp": future}, []byte(adminSecret)),
-		"sem exp":              sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "admin"}, []byte(adminSecret)),
-		"alg none":             sign(jwt.SigningMethodNone, jwt.MapClaims{"role": "admin", "exp": future}, jwt.UnsafeAllowNoneSignatureType),
-		"token da sala":        roomJWT,
+		"sem token":          "",
+		"lixo":               "nao-e-jwt",
+		"expirado":           sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "admin", "exp": time.Now().Add(-time.Minute).Unix()}, []byte(adminSecret)),
+		"outro segredo":      sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "admin", "exp": future}, []byte("ffffffffffffffffffffffffffffffff")),
+		"sem papel de admin": sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "user", "exp": future}, []byte(adminSecret)),
+		"sem exp":            sign(jwt.SigningMethodHS256, jwt.MapClaims{"role": "admin"}, []byte(adminSecret)),
+		"alg none":           sign(jwt.SigningMethodNone, jwt.MapClaims{"role": "admin", "exp": future}, jwt.UnsafeAllowNoneSignatureType),
+		"token da sala":      roomJWT,
 	}
 	for name, tok := range cases {
 		if rec := do(h, http.MethodGet, "/x", tok, ""); rec.Code != http.StatusUnauthorized {

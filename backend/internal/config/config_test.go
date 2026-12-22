@@ -46,13 +46,13 @@ func TestLoad_ok(t *testing.T) {
 
 func TestLoad_missing(t *testing.T) {
 	env := fullEnv()
-	delete(env, "ROOM_PASSWORD")
+	delete(env, "ALLOWED_ORIGIN")
 	delete(env, "LIVEKIT_API_SECRET")
 	_, err := Load(envFrom(env))
 	if err == nil {
 		t.Fatal("esperava erro")
 	}
-	for _, name := range []string{"ROOM_PASSWORD", "LIVEKIT_API_SECRET"} {
+	for _, name := range []string{"ALLOWED_ORIGIN", "LIVEKIT_API_SECRET"} {
 		if !strings.Contains(err.Error(), name) {
 			t.Errorf("erro %q deveria citar %s", err, name)
 		}
@@ -234,5 +234,27 @@ func TestLoad_reconcileInvalido(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "RECONCILE_EVERY") {
 			t.Errorf("RECONCILE_EVERY=%q: esperava erro citando a variável, veio %v", val, err)
 		}
+	}
+}
+
+func TestLoad_salaInicialEOpcional(t *testing.T) {
+	env := fullEnv()
+	delete(env, "ROOM_NAME")
+	delete(env, "ROOM_PASSWORD")
+	cfg, err := Load(envFrom(env))
+	if err != nil || cfg.RoomPassword != "" || cfg.RoomName != "" {
+		t.Fatalf("sem sala inicial deveria carregar: cfg=%+v err=%v", cfg, err)
+	}
+
+	env = fullEnv()
+	delete(env, "ROOM_NAME")
+	if cfg, err = Load(envFrom(env)); err != nil || cfg.RoomName != "sala-dos-amigos" {
+		t.Fatalf("ROOM_NAME ausente deveria usar o padrão: cfg=%+v err=%v", cfg, err)
+	}
+
+	env = fullEnv()
+	env["ROOM_NAME"] = "Sala Com Espaço"
+	if _, err = Load(envFrom(env)); err == nil || !strings.Contains(err.Error(), "ROOM_NAME") {
+		t.Errorf("ROOM_NAME inválido deveria dar erro citando ROOM_NAME, veio %v", err)
 	}
 }

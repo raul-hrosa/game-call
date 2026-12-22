@@ -52,13 +52,17 @@ func newApp(t *testing.T) *app {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	cfg := testCfg()
+	if _, err := st.CreateRoom(context.Background(), cfg.RoomName, "Sala", cfg.RoomPassword, 0); err != nil {
+		t.Fatal(err)
+	}
 	buf := &bytes.Buffer{}
 	log := slog.New(slog.NewTextHandler(buf, nil))
 	q := worker.NewQueue(16)
 	reg := metrics.NewRegistry()
 	m := metrics.New(reg)
 	registerMetrics(m, st, q)
-	return &app{h: newServer(testCfg(), st, q, log, m), st: st, q: q, buf: buf, reg: reg}
+	return &app{h: newServer(testCfg(), st, q, nil, log, m), st: st, q: q, buf: buf, reg: reg}
 }
 
 func (a *app) do(method, target, bearer, body string, hdr ...string) *httptest.ResponseRecorder {

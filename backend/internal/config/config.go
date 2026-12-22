@@ -4,10 +4,13 @@ package config
 import (
 	"fmt"
 	"net"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 )
+
+var slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{2,39}$`)
 
 const (
 	minAdminSecretLen  = 32
@@ -15,9 +18,12 @@ const (
 )
 
 type Config struct {
-	LiveKitURL    string
-	APIKey        string
-	APISecret     string
+	LiveKitURL string
+	APIKey     string
+	APISecret  string
+	// RoomName e RoomPassword são opcionais: se RoomPassword está definida, na
+	// subida a sala RoomName é criada no banco (se ainda não existir). Depois
+	// disso as salas são gerenciadas pelo /admin.
 	RoomName      string
 	RoomPassword  string
 	Port          string
@@ -55,8 +61,8 @@ func Load(getenv func(string) string) (Config, error) {
 		LiveKitURL:    req("LIVEKIT_URL"),
 		APIKey:        req("LIVEKIT_API_KEY"),
 		APISecret:     req("LIVEKIT_API_SECRET"),
-		RoomName:      req("ROOM_NAME"),
-		RoomPassword:  req("ROOM_PASSWORD"),
+		RoomName:      strings.TrimSpace(getenv("ROOM_NAME")),
+		RoomPassword:  strings.TrimSpace(getenv("ROOM_PASSWORD")),
 		AllowedOrigin: req("ALLOWED_ORIGIN"),
 		Port:          strings.TrimSpace(getenv("PORT")),
 
@@ -66,6 +72,17 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
+	}
+	if cfg.RoomPassword != "" {
+		if cfg.RoomName == "" {
+			cfg.RoomName = "sala-dos-amigos"
+		}
+		if !slugRe.MatchString(cfg.RoomName) {
+			invalid = append(invalid, "ROOM_NAME (3 a 40 letras minúsculas, números ou hifens)")
+		}
+		if len(cfg.RoomPassword) < 4 || len(cfg.RoomPassword) > 72 {
+			invalid = append(invalid, "ROOM_PASSWORD (de 4 a 72 caracteres)")
+		}
 	}
 	if cfg.DBPath == "" {
 		cfg.DBPath = "./data/videocall.db"

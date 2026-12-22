@@ -22,6 +22,7 @@ type Session struct {
 	ID             int64
 	Identity       string
 	Name           string
+	Room           string // slug da sala; vazio nas sessões anteriores às salas
 	ParticipantSID string
 	JoinedAt       time.Time
 	LeftAt         *time.Time // nil = em andamento

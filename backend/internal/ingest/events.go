@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net/http"
@@ -54,7 +55,12 @@ func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.
 			writeError(w, http.StatusMethodNotAllowed, "Método não permitido.")
 			return
 		}
-		identity, status := identityFromToken(cfg, r)
+		identity, status := identityFromToken(r.Context(), cfg, st, r)
+		if status == http.StatusInternalServerError {
+			log.Error("consultar sala do token do navegador")
+			writeError(w, status, "Erro interno.")
+			return
+		}
 		if status != 0 {
 			m.BrowserBatchRejected(metrics.ReasonAuth)
 			writeError(w, status, "Token inválido.")
@@ -118,26 +124,47 @@ func NewEventsHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog.
 	})
 }
 
-// identityFromToken valida o Bearer token da sala. Devolve a identidade, ou um
-// status de erro (401 token ruim, 403 token de outra sala).
-func identityFromToken(cfg config.Config, r *http.Request) (string, int) {
+// RoomClaims é o que o token de sala diz sobre quem o usa.
+type RoomClaims struct {
+	Identity string
+	Name     string
+	Room     string
+}
+
+// VerifyRoomToken valida o Bearer token da sala: assinatura, validade e uma sala
+// que ainda existe. Devolve as claims, ou um status de erro (401 token ruim, 403
+// token de outra sala ou de sala apagada, 500 falha ao consultar o banco).
+func VerifyRoomToken(ctx context.Context, cfg config.Config, st *store.Store, r *http.Request) (RoomClaims, int) {
 	h := r.Header.Get("Authorization")
 	raw, ok := strings.CutPrefix(h, "Bearer ")
 	if !ok || raw == "" {
-		return "", http.StatusUnauthorized
+		return RoomClaims{}, http.StatusUnauthorized
 	}
 	v, err := auth.ParseAPIToken(raw)
 	if err != nil || v.APIKey() != cfg.APIKey {
-		return "", http.StatusUnauthorized
+		return RoomClaims{}, http.StatusUnauthorized
 	}
 	_, claims, err := v.Verify(cfg.APISecret)
 	if err != nil || v.Identity() == "" {
-		return "", http.StatusUnauthorized
+		return RoomClaims{}, http.StatusUnauthorized
 	}
-	if claims.Video == nil || claims.Video.Room != cfg.RoomName {
-		return "", http.StatusForbidden
+	if claims.Video == nil || claims.Video.Room == "" {
+		return RoomClaims{}, http.StatusForbidden
 	}
-	return v.Identity(), 0
+	// o token tem de ser de uma sala que ainda existe
+	switch ok, err := st.RoomExists(ctx, claims.Video.Room); {
+	case err != nil:
+		return RoomClaims{}, http.StatusInternalServerError
+	case !ok:
+		return RoomClaims{}, http.StatusForbidden
+	}
+	return RoomClaims{Identity: v.Identity(), Name: claims.Name, Room: claims.Video.Room}, 0
+}
+
+// identityFromToken devolve só a identidade do token de sala (ou o status de erro).
+func identityFromToken(ctx context.Context, cfg config.Config, st *store.Store, r *http.Request) (string, int) {
+	c, status := VerifyRoomToken(ctx, cfg, st, r)
+	return c.Identity, status
 }
 
 func writeError(w http.ResponseWriter, status int, msg string) {

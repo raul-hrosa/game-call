@@ -10,7 +10,7 @@ import (
 // beforeID == 0 começa do topo; senão devolve só as de id menor que beforeID.
 func (s *Store) ListSessions(ctx context.Context, beforeID int64, limit int) ([]Session, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT s.id, s.identity, s.name, s.participant_sid, s.joined_at, s.left_at, s.end_reason,
+		SELECT s.id, s.identity, s.name, s.room, s.participant_sid, s.joined_at, s.left_at, s.end_reason,
 		  (SELECT count(*) FROM session_events e WHERE e.session_id = s.id AND e.type = 'reconnected'),
 		  (SELECT count(*) FROM session_events e WHERE e.session_id = s.id AND e.type = 'media_error')
 		FROM sessions s
@@ -27,7 +27,7 @@ func (s *Store) ListSessions(ctx context.Context, beforeID int64, limit int) ([]
 			joined int64
 			left   sql.NullInt64
 		)
-		if err := rows.Scan(&x.ID, &x.Identity, &x.Name, &x.ParticipantSID, &joined, &left, &x.EndReason,
+		if err := rows.Scan(&x.ID, &x.Identity, &x.Name, &x.Room, &x.ParticipantSID, &joined, &left, &x.EndReason,
 			&x.Reconnects, &x.MediaErrors); err != nil {
 			return nil, err
 		}
@@ -88,7 +88,7 @@ func (s *Store) CloseStale(ctx context.Context, joinedBefore time.Time) (int64, 
 }
 
 // PurgeBefore apaga o que é mais antigo que cutoff: sessões fechadas (com seus
-// eventos), eventos órfãos e eventos brutos já processados. Sessões abertas e
+// eventos), mensagens do chat, eventos órfãos e eventos brutos já processados. Sessões abertas e
 // eventos ainda não processados nunca são apagados. Devolve quantas sessões saíram.
 func (s *Store) PurgeBefore(ctx context.Context, cutoff time.Time) (int64, error) {
 	var removed int64
@@ -108,6 +108,9 @@ func (s *Store) PurgeBefore(ctx context.Context, cutoff time.Time) (int64, error
 			return err
 		}
 		if removed, err = res.RowsAffected(); err != nil {
+			return err
+		}
+		if _, err := tx.tx.ExecContext(ctx, `DELETE FROM chat_messages WHERE sent_at < ?`, ms); err != nil {
 			return err
 		}
 		_, err = tx.tx.ExecContext(ctx, `DELETE FROM events_raw WHERE processed_at IS NOT NULL AND received_at < ?`, ms)
