@@ -129,3 +129,30 @@ func TestLogging_respostasAbaixoDe500NaoViramErro(t *testing.T) {
 		}
 	}
 }
+
+func TestRateLimitBehindProxy(t *testing.T) {
+	h := RateLimitBehindProxy(2, ok)
+	call := func(xff string) int {
+		req := httptest.NewRequest(http.MethodPost, "/api/token", nil)
+		req.RemoteAddr = "10.0.0.1:5000" // sempre o proxy
+		req.Header.Set("X-Forwarded-For", xff)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for i := 0; i < 2; i++ {
+		if c := call("9.9.9.9"); c != http.StatusOK {
+			t.Fatalf("requisição %d: status %d", i+1, c)
+		}
+	}
+	if c := call("9.9.9.9"); c != http.StatusTooManyRequests {
+		t.Errorf("3ª do mesmo IP real: status %d, want 429", c)
+	}
+	if c := call("8.8.8.8"); c != http.StatusOK {
+		t.Errorf("outro IP real: status %d, want 200", c)
+	}
+	// valor forjado pelo cliente vem antes; só o último (do proxy) conta
+	if c := call("1.1.1.1, 9.9.9.9"); c != http.StatusTooManyRequests {
+		t.Errorf("IP forjado à frente da lista: status %d, want 429", c)
+	}
+}

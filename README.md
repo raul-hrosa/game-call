@@ -139,6 +139,10 @@ cd web && npm test
 
 Rode o backend com as variáveis do `.env.example` definidas no ambiente (`ALLOWED_ORIGIN` = endereço do frontend) e gere o frontend com `VITE_API_URL=https://endereco-do-backend npm run build`. A pasta `web/dist` pode ser servida por qualquer hospedagem estática. Para os amigos acessarem de fora, o frontend precisa ser servido por HTTPS (o navegador só libera câmera, microfone e compartilhamento de tela em HTTPS ou localhost).
 
+### Docker Compose (uma máquina, HTTPS automático)
+
+O `docker-compose.yml` sobe o backend e o Caddy, que serve o frontend e repassa `/api` na mesma origem. Passo a passo para a AWS em [docs/DEPLOY.md](docs/DEPLOY.md). Atrás do Caddy o backend usa `TRUST_PROXY=true`, para o limite por IP ler o IP real do visitante em `X-Forwarded-For` (o compose já define). Não ligue essa variável sem um proxy seu na frente: qualquer cliente poderia forjar o cabeçalho e fugir do limite.
+
 ## Checklist de teste manual (duas janelas, uma anônima)
 
 1. Entrar com senha errada mostra o erro; com a certa, entra.
