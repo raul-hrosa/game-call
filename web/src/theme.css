@@ -172,11 +172,25 @@ body {
   cursor: pointer;
 }
 
+/* ---------- Administrador ---------- */
 .admin {
-  max-width: 1000px;
+  --adm-card: #161a22;
+  --adm-border: #262c38;
+  --adm-muted: #9aa3b2;
+  max-width: 1100px;
   margin: 0 auto;
-  padding: 24px;
+  padding: 32px 24px 64px;
   box-sizing: border-box;
+}
+
+.admin h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.admin h2 {
+  margin: 0;
+  font-size: 18px;
 }
 
 .admin--login {
@@ -193,33 +207,61 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 24px;
+  background: var(--adm-card);
+  border: 1px solid var(--adm-border);
+  border-radius: 14px;
 }
 
 .admin__form label {
   font-size: 13px;
-  color: #9aa3b2;
+  color: var(--adm-muted);
 }
 
-.admin__form input {
-  height: 44px;
+.admin input {
+  height: 40px;
   box-sizing: border-box;
   background: #0f1115;
   border: 1px solid #2e3440;
   border-radius: 10px;
   padding: 0 12px;
-  font-size: 15px;
+  font: inherit;
+  font-size: 14px;
   color: #e8eaf0;
 }
 
+.admin input:focus-visible {
+  outline: 2px solid #2dd4bf;
+  outline-offset: 1px;
+}
+
+.admin__form input {
+  height: 44px;
+  font-size: 15px;
+}
+
+/* botões: o padrão é o principal (verde); .btn-ghost é discreto e .btn-danger avisa que derruba/apaga */
 .admin button {
   height: 40px;
   padding: 0 16px;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 10px;
   background: #2dd4bf;
   color: #06201c;
+  font: inherit;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  transition: filter 0.15s, background-color 0.15s;
+}
+
+.admin button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.admin button:focus-visible {
+  outline: 2px solid #e8eaf0;
+  outline-offset: 2px;
 }
 
 .admin button:disabled {
@@ -227,10 +269,35 @@ body {
   cursor: default;
 }
 
+.admin .btn-ghost {
+  background: transparent;
+  color: #e8eaf0;
+  border-color: #353c4b;
+}
+
+.admin .btn-ghost:hover:not(:disabled) {
+  background: #202633;
+  filter: none;
+}
+
+.admin .btn-danger {
+  background: transparent;
+  color: #f87171;
+  border-color: #5b2b2f;
+}
+
+.admin .btn-danger:hover:not(:disabled) {
+  background: #2a1a1d;
+  filter: none;
+}
+
 .admin__header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--adm-border);
 }
 
 .admin__actions {
@@ -238,16 +305,185 @@ body {
   gap: 8px;
 }
 
-/* a tabela é larga: rola na horizontal em vez de estourar a página no celular */
+.admin__rooms,
+.admin__history {
+  margin-top: 28px;
+  padding: 20px;
+  background: var(--adm-card);
+  border: 1px solid var(--adm-border);
+  border-radius: 14px;
+}
+
+.admin__section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin__notice,
+.admin__error {
+  margin: 12px 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.admin__notice {
+  background: #11302c;
+  border: 1px solid #1d5a52;
+  color: #8ff0e1;
+}
+
+.admin__error {
+  background: #301517;
+  border: 1px solid #5b2b2f;
+  color: #fca5a5;
+}
+
+.admin__empty {
+  margin: 16px 0 0;
+  color: var(--adm-muted);
+  text-align: center;
+}
+
+/* formulários em linha (nova sala, editar sala) */
+.admin__inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.admin__inline-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  flex: 1 1 150px;
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.admin__new {
+  padding: 16px;
+  background: #11141a;
+  border: 1px dashed #353c4b;
+  border-radius: 12px;
+}
+
+.admin__inline-form--edit {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--adm-border);
+}
+
+/* salas: um cartão por sala */
+.room-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.room-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: #11141a;
+  border: 1px solid var(--adm-border);
+  border-radius: 12px;
+}
+
+.room-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.room-card__head h3 {
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.room-card__link {
+  display: flex;
+  gap: 8px;
+}
+
+.room-card__link input {
+  flex: 1;
+  min-width: 0;
+  color: var(--adm-muted);
+}
+
+.room-card__stats {
+  display: flex;
+  gap: 24px;
+  margin: 0;
+}
+
+.room-card__stats dt {
+  font-size: 12px;
+  color: var(--adm-muted);
+}
+
+.room-card__stats dd {
+  margin: 2px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.room-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.room-card__actions button {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+
+/* etiquetas de estado */
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge--ok {
+  background: #11302c;
+  color: #5eead4;
+}
+
+.badge--off {
+  background: #2c2a1a;
+  color: #fcd34d;
+}
+
+.badge--live {
+  background: #112a3a;
+  color: #7dd3fc;
+}
+
+/* histórico: a tabela é larga, então rola na horizontal em vez de estourar a página no celular */
 .admin__scroll {
   overflow-x: auto;
 }
 
 .admin__table {
   width: 100%;
-  min-width: 640px;
+  min-width: 720px;
   border-collapse: collapse;
-  margin: 16px 0;
   font-size: 14px;
 }
 
@@ -255,12 +491,19 @@ body {
 .admin__table td {
   text-align: left;
   padding: 10px 12px;
-  border-bottom: 1px solid #2e3440;
+  border-bottom: 1px solid var(--adm-border);
 }
 
 .admin__table th {
-  color: #9aa3b2;
-  font-weight: 500;
+  color: var(--adm-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.admin__table tbody tr:hover td {
+  background: #1a1f29;
 }
 
 .admin .admin__name {
@@ -279,8 +522,45 @@ body {
 }
 
 .admin__timeline time {
-  color: #9aa3b2;
+  color: var(--adm-muted);
   margin-right: 6px;
+}
+
+/* ---------- Avatar com iniciais (câmera desligada) ---------- */
+.avatar {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  width: clamp(48px, 38%, 120px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -58%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: #fff;
+  font-weight: 600;
+  font-size: clamp(18px, 3.2vw, 40px);
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  user-select: none;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+/* o avatar substitui o ícone de pessoa padrão do LiveKit (o fundo continua) */
+.tile-wrap--avatar .lk-participant-placeholder svg {
+  display: none;
+}
+
+/* e o fundo do card ganha um tom escuro da cor da pessoa, para achá-la de relance */
+.tile-wrap--avatar .lk-participant-placeholder {
+  background-color: color-mix(in srgb, var(--avatar-color) 32%, #111);
+}
+
+.avatar {
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  box-sizing: border-box;
 }
 
 .app-error button {
@@ -291,4 +571,104 @@ body {
   color: var(--lk-accent-fg);
   font: inherit;
   cursor: pointer;
+}
+
+/* Selo de mensagens não lidas no botão do chat: bem visível, no canto do botão */
+.lk-chat-toggle[data-lk-unread-msgs]:not([data-lk-unread-msgs='0'])::after {
+  content: attr(data-lk-unread-msgs);
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  left: auto;
+  margin: 0;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px #111;
+}
+
+/* Chat estilo WhatsApp: as minhas mensagens à direita (verde), as dos outros à esquerda (cinza) */
+.lk-chat-entry {
+  margin: 0 0.5rem;
+}
+
+.lk-chat-entry .lk-message-body {
+  max-width: 85%;
+  padding: 0.4rem 0.8rem;
+  border-radius: 14px;
+  color: #e9edef;
+  line-height: 1.35;
+}
+
+.lk-chat-entry[data-lk-message-origin='remote'] {
+  align-items: flex-start;
+}
+
+/* balão e nome na cor do avatar de quem escreveu (--chat-color, definida em ChatPanel) */
+.lk-chat-entry[data-lk-message-origin] .lk-message-body {
+  background-color: var(--chat-color, #263040);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.lk-chat-entry[data-lk-message-origin='remote'] .lk-message-body {
+  border-top-left-radius: 4px;
+}
+
+/* o nome é a mesma cor, clareada para ler bem sobre o fundo escuro do painel */
+.lk-chat-entry .lk-participant-name {
+  color: color-mix(in srgb, var(--chat-color, #9aa3b2) 55%, white);
+}
+
+.lk-chat-entry[data-lk-message-origin='local'] {
+  align-items: flex-end;
+}
+
+.lk-chat-entry[data-lk-message-origin='local'] .lk-message-body {
+  border-top-right-radius: 4px;
+}
+
+.lk-chat-entry .lk-meta-data {
+  gap: 0.5rem;
+}
+
+/* minhas mensagens: a hora vai para baixo do balão, pequena */
+.lk-chat-entry[data-lk-message-origin='local'] .lk-meta-data {
+  order: 2;
+  justify-content: flex-end;
+  font-size: 0.68rem;
+}
+
+.lk-chat-entry[data-lk-message-origin='local'] .lk-meta-data .lk-timestamp {
+  margin-left: 0;
+}
+
+/* Com uma tela em destaque, a coluna de participantes fica estreita para a tela ganhar espaço */
+@media (min-width: 601px) {
+  .lk-focus-layout {
+    grid-template-columns: clamp(120px, 13vw, 180px) 1fr;
+  }
+}
+
+/* nos cards pequenos o avatar e as iniciais acompanham o tamanho do card */
+.tile-wrap--avatar .avatar {
+  width: clamp(36px, 38%, 120px);
+}
+
+/* as iniciais acompanham o tamanho do círculo, seja num card pequeno ou no em destaque */
+.avatar {
+  container-type: inline-size;
+}
+
+.avatar > span {
+  font-size: 38cqw;
+  line-height: 1;
 }

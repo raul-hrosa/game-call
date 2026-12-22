@@ -8,6 +8,7 @@ const T0 = 1_700_000_000_000
 type Sess = {
   id: number
   name: string
+  room: string
   identity: string
   joined_at: number
   left_at: number | null
@@ -17,7 +18,7 @@ type Sess = {
 }
 
 const sess = (id: number, over: Partial<Sess> = {}): Sess => ({
-  id, name: `p${id}`, identity: `p${id}-x`, joined_at: T0, left_at: null, end_reason: '', reconnects: 0, media_errors: 0, ...over,
+  id, name: `p${id}`, room: '', identity: `p${id}-x`, joined_at: T0, left_at: null, end_reason: '', reconnects: 0, media_errors: 0, ...over,
 })
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
@@ -31,6 +32,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 /** roteia o fetch simulado por método + caminho (sem a query). */
 function route(handlers: Record<string, (url: string, init?: RequestInit) => Response>) {
+  handlers = { 'GET /api/admin/rooms': () => json(200, { rooms: [] }), ...handlers }
   mockedFetch.mockImplementation(async (url: string, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${url.split('?')[0]}`
     const h = handlers[key]

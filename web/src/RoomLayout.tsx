@@ -2,7 +2,6 @@ import {
   CarouselLayout,
   ConnectionStateToast,
   ControlBar,
-  FocusLayout,
   FocusLayoutContainer,
   GridLayout,
   LayoutContextProvider,
@@ -11,16 +10,23 @@ import {
   usePinnedTracks,
   useTracks,
 } from '@livekit/components-react'
-import { isEqualTrackRef, isTrackReference, type TrackReferenceOrPlaceholder } from '@livekit/components-core'
+import {
+  isEqualTrackRef,
+  isTrackReference,
+  type TrackReferenceOrPlaceholder,
+  type WidgetState,
+} from '@livekit/components-core'
 import { RoomEvent, Track } from 'livekit-client'
-import { useEffect, useRef } from 'react'
-import VolumeTile, { VolumeBadge } from './VolumeTile'
+import { useEffect, useRef, useState } from 'react'
+import ChatPanel from './ChatPanel'
+import VolumeTile, { FocusTile } from './VolumeTile'
 
 /**
  * Mesmo comportamento do VideoConference do LiveKit (grade; a tela compartilhada
- * ganha destaque), mas com o controle de volume em cada card e sem chat.
+ * ganha destaque), mas com o controle de volume em cada card. O chat de texto
+ * fica escondido até alguém clicar em "Chat" (ver ChatPanel).
  */
-export default function RoomLayout() {
+export default function RoomLayout({ token }: { token: string }) {
   const tracks = useTracks(
     [
       { source: Track.Source.Camera, withPlaceholder: true },
@@ -28,6 +34,11 @@ export default function RoomLayout() {
     ],
     { updateOnlyOn: [RoomEvent.ActiveSpeakersChanged], onlySubscribed: false },
   )
+  const [widgetState, setWidgetState] = useState<WidgetState>({
+    showChat: false,
+    unreadMessages: 0,
+    showSettings: false,
+  })
   const layoutContext = useCreateLayoutContext()
   const screenShares = tracks
     .filter(isTrackReference)
@@ -66,7 +77,7 @@ export default function RoomLayout() {
 
   return (
     <div className="lk-video-conference">
-      <LayoutContextProvider value={layoutContext}>
+      <LayoutContextProvider value={layoutContext} onWidgetChange={setWidgetState}>
         <div className="lk-video-conference-inner">
           {focusTrack ? (
             <div className="lk-focus-layout-wrapper">
@@ -74,10 +85,7 @@ export default function RoomLayout() {
                 <CarouselLayout tracks={carouselTracks}>
                   <VolumeTile />
                 </CarouselLayout>
-                <div className="tile-wrap tile-wrap--focus">
-                  <FocusLayout trackRef={focusTrack} />
-                  <VolumeBadge trackRef={focusTrack} />
-                </div>
+                <FocusTile trackRef={focusTrack} />
               </FocusLayoutContainer>
             </div>
           ) : (
@@ -87,8 +95,9 @@ export default function RoomLayout() {
               </GridLayout>
             </div>
           )}
-          <ControlBar controls={{ chat: false, settings: false }} />
+          <ControlBar controls={{ chat: true, settings: false }} />
         </div>
+        <ChatPanel token={token} open={widgetState.showChat} />
       </LayoutContextProvider>
       <RoomAudioRenderer />
       <ConnectionStateToast />

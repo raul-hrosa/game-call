@@ -23,15 +23,30 @@ vi.mock('@livekit/components-react', () => ({
 
 const mockedFetch = vi.fn()
 
+/** responde ao /api/token com (status, body); a sala "sala" existe e está aberta. */
 function respond(status: number, body: unknown = {}) {
-  mockedFetch.mockImplementation(async () => new Response(JSON.stringify(body), { status }))
+  mockedFetch.mockImplementation(async (url: string) =>
+    url.startsWith('/api/rooms/')
+      ? url.endsWith('/sala')
+        ? new Response(JSON.stringify({ name: 'Jogatina', open: true }), { status: 200 })
+        : new Response('{}', { status: 404 })
+      : new Response(JSON.stringify(body), { status }),
+  )
 }
 
 beforeEach(() => {
   mockedFetch.mockReset()
   vi.stubGlobal('fetch', mockedFetch)
+  respond(200)
+  window.history.pushState({}, '', '/r/sala')
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  window.history.pushState({}, '', '/')
+})
+
+/** espera a página de entrada (o nome da sala vem da API). */
+const joinPage = () => screen.findByLabelText('Senha da sala')
 
 describe('App', () => {
   it('/admin/ (com a barra final) também abre a área do administrador', () => {
@@ -47,16 +62,17 @@ describe('App', () => {
   it('entra na sala com a senha correta', async () => {
     respond(200, { token: 't', url: 'wss://x' })
     render(<App />)
-    await userEvent.type(screen.getByLabelText('Senha da sala'), 'segredo')
+    await userEvent.type(await joinPage(), 'segredo')
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
     expect(await screen.findByTestId('room')).toBeInTheDocument()
-    expect(JSON.parse(mockedFetch.mock.calls[0][1].body)).toEqual({ name: 'Rafa', password: 'segredo' })
+    const tokenCall = mockedFetch.mock.calls.find((c) => c[0] === '/api/token')
+    expect(JSON.parse(tokenCall![1].body)).toEqual({ room: 'sala', name: 'Rafa', password: 'segredo' })
   })
 
   it('senha errada mostra o erro e mantém o PreJoin montado', async () => {
     respond(401)
     render(<App />)
-    await userEvent.type(screen.getByLabelText('Senha da sala'), 'errada')
+    await userEvent.type(await joinPage(), 'errada')
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
     expect(await screen.findByText('Senha incorreta.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
@@ -64,20 +80,46 @@ describe('App', () => {
     expect(screen.queryByTestId('room')).not.toBeInTheDocument()
   })
 
-  it('senha vazia não chama a API', async () => {
+  it('senha vazia não pede o token', async () => {
     render(<App />)
+    await joinPage()
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
     expect(await screen.findByText('Digite a senha da sala.')).toBeInTheDocument()
-    expect(mockedFetch).not.toHaveBeenCalled()
+    expect(mockedFetch.mock.calls.some((c) => c[0] === '/api/token')).toBe(false)
+  })
+
+  it('mostra o nome da sala do link', async () => {
+    render(<App />)
+    expect(await screen.findByRole('heading', { name: 'Jogatina' })).toBeInTheDocument()
+  })
+
+  it('link de sala que não existe mostra o erro e não pede senha', async () => {
+    window.history.pushState({}, '', '/r/nao-existe')
+    render(<App />)
+    expect(await screen.findByText('Sala não encontrada.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Senha da sala')).not.toBeInTheDocument()
+  })
+
+  it('sem link de sala pede para usar o link', () => {
+    window.history.pushState({}, '', '/')
+    render(<App />)
+    expect(screen.getByText(/use o link da sala/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Senha da sala')).not.toBeInTheDocument()
+  })
+
+  it('sala fechada avisa na entrada', async () => {
+    mockedFetch.mockImplementation(async () => new Response(JSON.stringify({ name: 'Jogatina', open: false }), { status: 200 }))
+    render(<App />)
+    expect(await screen.findByText('Esta sala está fechada no momento.')).toBeInTheDocument()
   })
 
   it('ao desconectar volta para a entrada', async () => {
     respond(200, { token: 't', url: 'wss://x' })
     render(<App />)
-    await userEvent.type(screen.getByLabelText('Senha da sala'), 'segredo')
+    await userEvent.type(await joinPage(), 'segredo')
     await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
     await userEvent.click(await screen.findByRole('button', { name: 'sair' }))
-    expect(screen.getByLabelText('Senha da sala')).toBeInTheDocument()
+    expect(await joinPage()).toBeInTheDocument()
     expect(screen.queryByTestId('room')).not.toBeInTheDocument()
   })
 

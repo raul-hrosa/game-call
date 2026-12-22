@@ -5,8 +5,10 @@ import {
   fetchAdminSessionEvents,
   fetchAdminSessions,
   type AdminEvent,
+  type AdminRoom,
   type AdminSession,
 } from './api'
+import AdminRooms from './AdminRooms'
 import { describeEvent, formatDuration } from './adminFormat'
 
 const endLabels: Record<string, string> = {
@@ -36,13 +38,51 @@ export default function AdminPage() {
     )
   }
   return (
-    <SessionList
+    <Dashboard
       token={token}
       onExit={(message) => {
         setNotice(message)
         setToken(null)
       }}
     />
+  )
+}
+
+function Dashboard({ token, onExit }: { token: string; onExit: (message: string) => void }) {
+  const [rooms, setRooms] = useState<AdminRoom[]>([])
+  const [error, setError] = useState('')
+
+  function handleError(err: unknown) {
+    if (err instanceof ApiError && err.status === 401) onExit(err.message)
+    else setError(err instanceof Error ? err.message : 'Erro inesperado.')
+  }
+
+  return (
+    <main className="admin">
+      <header className="admin__header">
+        <h1>Administrador</h1>
+        <div className="admin__actions">
+          <button className="btn-ghost" onClick={() => onExit('')}>
+            Sair
+          </button>
+        </div>
+      </header>
+      {error && (
+        <p role="alert" className="admin__error">
+          {error}
+        </p>
+      )}
+      <AdminRooms
+        token={token}
+        rooms={rooms}
+        onRooms={(list) => {
+          setError('')
+          setRooms(list)
+        }}
+        onError={handleError}
+      />
+      <SessionList token={token} onExit={onExit} rooms={rooms} />
+    </main>
   )
 }
 
@@ -84,7 +124,7 @@ function AdminLogin({ notice, onLogin }: { notice: string; onLogin: (token: stri
   )
 }
 
-function SessionList({ token, onExit }: { token: string; onExit: (message: string) => void }) {
+function SessionList({ token, onExit, rooms }: { token: string; onExit: (message: string) => void; rooms: AdminRoom[] }) {
   const [sessions, setSessions] = useState<AdminSession[]>([])
   const [nextBefore, setNextBefore] = useState<number | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
@@ -133,23 +173,29 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, reloads])
 
+  const roomNames = new Map(rooms.map((r) => [r.slug, r.name]))
+
   return (
-    <main className="admin">
-      <header className="admin__header">
-        <h1>Histórico da sala</h1>
+    <section className="admin__history" aria-labelledby="history-title">
+      <header className="admin__section-head">
+        <h2 id="history-title">Histórico das sessões</h2>
         <div className="admin__actions">
-          <button onClick={refresh} disabled={loading}>
+          <button className="btn-ghost" onClick={refresh} disabled={loading}>
             Atualizar
           </button>
-          <button onClick={() => onExit('')}>Sair</button>
         </div>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p role="alert" className="admin__error">
+          {error}
+        </p>
+      )}
       <div className="admin__scroll">
       <table className="admin__table">
         <thead>
           <tr>
             <th>Nome</th>
+            <th>Sala</th>
             <th>Entrada</th>
             <th>Saída</th>
             <th>Duração</th>
@@ -171,16 +217,17 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
                     {s.name}
                   </button>
                 </td>
+                <td>{s.room ? (roomNames.get(s.room) ?? s.room) : '—'}</td>
                 <td>{fmtDate(s.joinedAt)}</td>
                 <td>{s.leftAt ? fmtDate(s.leftAt) : '—'}</td>
-                <td>{s.leftAt ? formatDuration(s.leftAt.getTime() - s.joinedAt.getTime()) : 'em andamento'}</td>
+                <td>{s.leftAt ? formatDuration(s.leftAt.getTime() - s.joinedAt.getTime()) : <span className="badge badge--live">em andamento</span>}</td>
                 <td>{endLabels[s.endReason] ?? ''}</td>
                 <td>{s.reconnects}</td>
                 <td>{s.mediaErrors}</td>
               </tr>
               {openId === s.id && (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={8}>
                     <Timeline token={token} sessionId={s.id} onError={handleError} />
                   </td>
                 </tr>
@@ -190,13 +237,13 @@ function SessionList({ token, onExit }: { token: string; onExit: (message: strin
         </tbody>
       </table>
       </div>
-      {!loading && sessions.length === 0 && !error && <p>Nenhuma sessão registrada ainda.</p>}
+      {!loading && sessions.length === 0 && !error && <p className="admin__empty">Nenhuma sessão registrada ainda.</p>}
       {nextBefore !== null && (
         <button onClick={() => loadMore(nextBefore)} disabled={loading}>
           Carregar mais
         </button>
       )}
-    </main>
+    </section>
   )
 }
 

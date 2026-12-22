@@ -4,15 +4,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import VolumeTile from './VolumeTile'
 
 let trackRef: unknown
+let cameraOff = false
 
 vi.mock('@livekit/components-react', () => ({
   ParticipantTile: () => <div data-testid="tile" />,
   useTrackRefContext: () => trackRef,
+  useIsMuted: () => cameraOff,
 }))
 
 const participant = (isLocal: boolean) => ({ name: 'Ana', identity: 'Ana-1', isLocal, setVolume: vi.fn() })
 
-beforeEach(() => localStorage.clear())
+beforeEach(() => {
+  localStorage.clear()
+  cameraOff = false
+})
 
 describe('VolumeTile', () => {
   it('card remoto de câmera mostra o volume do microfone', () => {
@@ -32,5 +37,28 @@ describe('VolumeTile', () => {
     trackRef = { participant: participant(true), source: Track.Source.Camera }
     render(<VolumeTile />)
     expect(screen.queryByRole('button', { name: /Volume/ })).not.toBeInTheDocument()
+  })
+
+  it('câmera desligada mostra o avatar com as iniciais', () => {
+    cameraOff = true
+    trackRef = { participant: { ...participant(true), name: 'Ana Souza' }, source: Track.Source.Camera }
+    render(<VolumeTile />)
+    expect(screen.getByRole('img', { name: 'Avatar de Ana Souza' })).toHaveTextContent('AS')
+    // o fundo do card usa a mesma cor do avatar
+    const wrap = screen.getByTestId('tile').parentElement!
+    expect(wrap.style.getPropertyValue('--avatar-color')).toMatch(/^#[0-9a-f]{6}$/)
+  })
+
+  it('câmera ligada não mostra avatar', () => {
+    trackRef = { participant: participant(false), source: Track.Source.Camera }
+    render(<VolumeTile />)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('a tela compartilhada nunca mostra avatar', () => {
+    cameraOff = true
+    trackRef = { participant: participant(false), source: Track.Source.ScreenShare }
+    render(<VolumeTile />)
+    expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 })
