@@ -76,7 +76,7 @@ func TestRoster_devolveAsIdentidades(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ids, err := NewLiveKitRoster(srv.URL, "key", "secret-secret-secret-secret-1234", "sala-dos-amigos").Identities(context.Background())
+	ids, err := NewLiveKitRoster(srv.URL, "key", "secret-secret-secret-secret-1234", StaticRooms("sala-dos-amigos")).Identities(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestRoster_notFoundViraListaVazia(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	ids, err := NewLiveKitRoster(srv.URL, "key", "secret-secret-secret-secret-1234", "sala").Identities(context.Background())
+	ids, err := NewLiveKitRoster(srv.URL, "key", "secret-secret-secret-secret-1234", StaticRooms("sala")).Identities(context.Background())
 	if err != nil || len(ids) != 0 {
 		t.Fatalf("sala inexistente deveria ser lista vazia sem erro: ids=%v err=%v", ids, err)
 	}
@@ -110,7 +110,7 @@ func TestRoster_outroErroViraFalha(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := NewLiveKitRoster(srv.URL, "key", secret, "sala").Identities(context.Background())
+	_, err := NewLiveKitRoster(srv.URL, "key", secret, StaticRooms("sala")).Identities(context.Background())
 	if err == nil {
 		t.Fatal("um erro do servidor deveria ser falha")
 	}
@@ -124,7 +124,7 @@ func TestRoster_semServidorEFalha(t *testing.T) {
 	url := srv.URL
 	srv.Close() // ninguém escutando
 
-	if _, err := NewLiveKitRoster(url, "key", "secret-secret-secret-secret-1234", "sala").Identities(context.Background()); err == nil {
+	if _, err := NewLiveKitRoster(url, "key", "secret-secret-secret-secret-1234", StaticRooms("sala")).Identities(context.Background()); err == nil {
 		t.Fatal("sem servidor deveria falhar, não devolver lista vazia")
 	}
 }
@@ -136,7 +136,7 @@ func TestRoster_urlWsEAceita(t *testing.T) {
 	defer srv.Close()
 
 	wsURL := "ws" + strings.TrimPrefix(srv.URL, "http") // http://... -> ws://...
-	ids, err := NewLiveKitRoster(wsURL, "key", "secret-secret-secret-secret-1234", "sala").Identities(context.Background())
+	ids, err := NewLiveKitRoster(wsURL, "key", "secret-secret-secret-secret-1234", StaticRooms("sala")).Identities(context.Background())
 	if err != nil || len(ids) != 1 || ids[0] != "ana-1" {
 		t.Fatalf("ids=%v err=%v", ids, err)
 	}

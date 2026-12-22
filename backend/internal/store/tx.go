@@ -13,8 +13,8 @@ type Tx struct {
 
 // Join descreve a entrada de um participante.
 type Join struct {
-	SID, Identity, Name string
-	JoinedAt            time.Time
+	SID, Identity, Name, Room string
+	JoinedAt                  time.Time
 }
 
 // InTx executa fn numa transação: commit se fn devolve nil, rollback caso contrário.
@@ -34,10 +34,10 @@ func (s *Store) InTx(ctx context.Context, fn func(tx *Tx) error) error {
 // (por participant_sid), sem alterá-la.
 func (t *Tx) UpsertJoin(ctx context.Context, j Join) (int64, error) {
 	if _, err := t.tx.ExecContext(ctx, `
-		INSERT INTO sessions (identity, name, participant_sid, joined_at)
-		VALUES (?, ?, ?, ?)
+		INSERT INTO sessions (identity, name, participant_sid, joined_at, room)
+		VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT(participant_sid) DO NOTHING`,
-		j.Identity, j.Name, j.SID, j.JoinedAt.UnixMilli()); err != nil {
+		j.Identity, j.Name, j.SID, j.JoinedAt.UnixMilli(), j.Room); err != nil {
 		return 0, err
 	}
 	var id int64

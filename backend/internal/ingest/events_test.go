@@ -31,7 +31,7 @@ func handSignedToken(t *testing.T, room, identity, secret string, exp time.Time)
 	t.Helper()
 	tok, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"iss": "devkey", "sub": identity, "nbf": time.Now().Add(-2 * time.Hour).Unix(),
-		"exp": exp.Unix(),
+		"exp":   exp.Unix(),
 		"video": map[string]any{"room": room, "roomJoin": true},
 	}).SignedString([]byte(secret))
 	if err != nil {
@@ -70,9 +70,9 @@ func TestEvents_tokenInvalidoExpiradoEDeOutroSegredo(t *testing.T) {
 	h := NewEventsHandler(cfg, openStore(t), &fakeQ{}, slog.Default(), nil)
 	body := batch(evJSON("1", "reconnected", nowMs(), `{}`))
 	cases := map[string]string{
-		"lixo":            "isto-nao-e-um-jwt",
-		"expirado":        handSignedToken(t, cfg.RoomName, "Rafa-1", cfg.APISecret, time.Now().Add(-time.Hour)),
-		"outro segredo":   roomToken(t, cfg.RoomName, "Rafa-1", time.Hour, "outro-segredo-outro-segredo-123456"),
+		"lixo":          "isto-nao-e-um-jwt",
+		"expirado":      handSignedToken(t, cfg.RoomName, "Rafa-1", cfg.APISecret, time.Now().Add(-time.Hour)),
+		"outro segredo": roomToken(t, cfg.RoomName, "Rafa-1", time.Hour, "outro-segredo-outro-segredo-123456"),
 	}
 	for name, tok := range cases {
 		if rec := postEvents(h, tok, body); rec.Code != http.StatusUnauthorized {

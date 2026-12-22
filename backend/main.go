@@ -15,10 +15,12 @@ import (
 	"time"
 
 	"videocall/internal/admin"
+	"videocall/internal/chat"
 	"videocall/internal/config"
 	"videocall/internal/errtrack"
 	"videocall/internal/httpx"
 	"videocall/internal/ingest"
+	"videocall/internal/lkroom"
 	"videocall/internal/metrics"
 	"videocall/internal/reconcile"
 	"videocall/internal/store"
@@ -53,15 +55,25 @@ func loadDotEnv(path string) {
 // newServer monta todas as rotas. As do navegador levam CORS; o webhook do
 // LiveKit não (a credencial dele é a assinatura). Os métodos ficam nos
 // handlers, não nos padrões, para o preflight do CORS chegar até o middleware.
-func newServer(cfg config.Config, st *store.Store, q *worker.Queue, log *slog.Logger, m *metrics.Metrics) http.Handler {
+func newServer(cfg config.Config, st *store.Store, q *worker.Queue, lk *lkroom.Client, log *slog.Logger, m *metrics.Metrics) http.Handler {
 	cors := func(h http.Handler) http.Handler { return httpx.CORS(cfg.AllowedOrigin, h) }
 
 	mux := http.NewServeMux()
-	mux.Handle("/api/token", cors(httpx.RateLimit(10, token.NewHandler(cfg))))
+	// um *lkroom.Client nulo (testes) vira Counter nulo, e não uma interface com ponteiro nulo
+	var counter token.Counter
+	if lk != nil {
+		counter = lk
+	}
+	mux.Handle("/api/token", cors(httpx.RateLimit(10, token.NewHandler(cfg, st, counter, log))))
+	mux.Handle("/api/rooms/{slug}", cors(httpx.RateLimit(60, admin.NewPublicRoomHandler(st, log))))
+	mux.Handle("/api/chat", cors(chat.NewHandler(cfg, st, log)))
 	mux.Handle("/api/events", cors(ingest.NewEventsHandler(cfg, st, q, log, m)))
 	mux.Handle("/api/admin/login", cors(httpx.RateLimit(5, admin.NewLoginHandler(cfg, m))))
 	mux.Handle("/api/admin/sessions", cors(admin.RequireAdmin(cfg, admin.NewSessionsHandler(st))))
 	mux.Handle("/api/admin/sessions/{id}/events", cors(admin.RequireAdmin(cfg, admin.NewSessionEventsHandler(st))))
+	mux.Handle("/api/admin/rooms", cors(admin.RequireAdmin(cfg, admin.NewRoomsHandler(st, log))))
+	mux.Handle("/api/admin/rooms/{slug}", cors(admin.RequireAdmin(cfg, admin.NewRoomHandler(st, lk, log))))
+	mux.Handle("/api/admin/rooms/{slug}/end", cors(admin.RequireAdmin(cfg, admin.NewRoomEndHandler(st, lk, log))))
 	mux.Handle("/api/livekit/webhook", ingest.NewWebhookHandler(cfg, st, q, log, m))
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("/readyz", func(w http.ResponseWriter, r *http.Request) {
@@ -148,6 +160,17 @@ func main() {
 		os.Exit(1)
 	}
 
+	// A sala do .env (se houver) vira a primeira sala do banco; depois disso o
+	// /admin manda. Uma sala que já existe não é alterada.
+	if cfg.RoomPassword != "" {
+		if err := st.EnsureRoom(context.Background(), cfg.RoomName, cfg.RoomName, cfg.RoomPassword); err != nil {
+			log.Error("criar sala inicial", "err", err)
+			flush()
+			os.Exit(1)
+		}
+	}
+	lk := lkroom.New(cfg.LiveKitURL, cfg.APIKey, cfg.APISecret)
+
 	// O worker e o reaper têm um contexto próprio: só são cancelados depois que o
 	// servidor HTTP parou de aceitar, para esvaziar a fila antes de fechar o banco.
 	bgCtx, stopBackground := context.WithCancel(context.Background())
@@ -171,7 +194,7 @@ func main() {
 	// reenvia um webhook por cerca de 50 s). RECONCILE_EVERY=off a desliga.
 	if cfg.ReconcileEvery > 0 {
 		reconciler := &reconcile.Reconciler{
-			Store: st, Roster: reconcile.NewLiveKitRoster(cfg.LiveKitURL, cfg.APIKey, cfg.APISecret, cfg.RoomName),
+			Store: st, Roster: reconcile.NewLiveKitRoster(cfg.LiveKitURL, cfg.APIKey, cfg.APISecret, st.RoomSlugs),
 			Every: cfg.ReconcileEvery, Log: log, Metrics: m,
 		}
 		bg.Add(1)
@@ -179,7 +202,7 @@ func main() {
 	}
 
 	srv := &http.Server{
-		Addr: ":" + cfg.Port, Handler: newServer(cfg, st, queue, log, m),
+		Addr: ":" + cfg.Port, Handler: newServer(cfg, st, queue, lk, log, m),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second,
 		WriteTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second,
 	}
@@ -187,7 +210,7 @@ func main() {
 	defer stopSignals()
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.ListenAndServe() }()
-	log.Info("ouvindo", "addr", srv.Addr, "room", cfg.RoomName, "db", cfg.DBPath)
+	log.Info("ouvindo", "addr", srv.Addr, "db", cfg.DBPath)
 
 	// /metrics e pprof ficam num servidor à parte, em loopback: a porta pública
 	// atende o túnel do webhook e não pode expô-los.

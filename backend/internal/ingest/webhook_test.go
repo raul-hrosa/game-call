@@ -35,6 +35,9 @@ func openStore(t *testing.T) *store.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
+	if _, err := st.CreateRoom(context.Background(), "sala", "Sala", "segredo", 0); err != nil {
+		t.Fatal(err)
+	}
 	return st
 }
 

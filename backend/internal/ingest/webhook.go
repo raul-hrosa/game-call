@@ -48,9 +48,21 @@ func NewWebhookHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog
 			return
 		}
 		p := ev.GetParticipant()
-		if !livekitTypes[ev.GetEvent()] || ev.GetRoom().GetName() != cfg.RoomName || p == nil {
+		roomName := ev.GetRoom().GetName()
+		if !livekitTypes[ev.GetEvent()] || p == nil || roomName == "" {
 			m.WebhookEvent(ev.GetEvent(), metrics.ResultIgnored)
 			w.WriteHeader(http.StatusOK) // não é para nós; 200 evita reenvio
+			return
+		}
+		known, err := st.RoomExists(r.Context(), roomName)
+		if err != nil {
+			log.Error("consultar sala do webhook", "err", err)
+			http.Error(w, "erro interno", http.StatusInternalServerError)
+			return
+		}
+		if !known {
+			m.WebhookEvent(ev.GetEvent(), metrics.ResultIgnored) // sala que não é nossa (ou já apagada)
+			w.WriteHeader(http.StatusOK)
 			return
 		}
 
@@ -67,7 +79,7 @@ func NewWebhookHandler(cfg config.Config, st *store.Store, q Enqueuer, log *slog
 		if joinedMs == 0 {
 			joinedMs = p.GetJoinedAt() * 1000
 		}
-		payload, _ := json.Marshal(map[string]any{"name": p.GetName(), "joined_at": joinedMs})
+		payload, _ := json.Marshal(map[string]any{"name": p.GetName(), "joined_at": joinedMs, "room": roomName})
 
 		id, inserted, err := st.InsertRaw(r.Context(), store.RawEvent{
 			Source: "livekit", DedupKey: "lk:" + key, Type: ev.GetEvent(),

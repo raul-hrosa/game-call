@@ -53,8 +53,9 @@ func TestOpen_migracaoIdempotente(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT count(*), max(version) FROM schema_version`).Scan(&rows, &version); err != nil {
 		t.Fatal(err)
 	}
-	if rows != 1 || version != 1 {
-		t.Fatalf("schema_version: rows=%d version=%d, queria 1 e 1", rows, version)
+	// uma linha por migração (001, 002, 003), cada uma aplicada uma vez só
+	if rows != 3 || version != 3 {
+		t.Fatalf("schema_version: rows=%d version=%d, queria 3 e 3", rows, version)
 	}
 }
 

@@ -1,6 +1,6 @@
 # Video Call: sala única de vídeo e tela
 
-Uma sala fixa, protegida por senha, onde os amigos conversam por áudio e vídeo e compartilham a tela. Usa o LiveKit Cloud para a mídia; o backend em Go só emite os tokens de acesso.
+Salas protegidas por senha, criadas por você no `/admin`, onde os amigos conversam por áudio e vídeo e compartilham a tela. Usa o LiveKit Cloud para a mídia; o backend em Go só emite os tokens de acesso.
 
 - `backend/`: servidor Go (`POST /api/token`).
 - `web/`: frontend React + Vite + TypeScript.
@@ -16,7 +16,7 @@ Uma sala fixa, protegida por senha, onde os amigos conversam por áudio e vídeo
 
 ```bash
 cd backend
-cp .env.example .env     # preencha LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET e ROOM_PASSWORD
+cp .env.example .env     # preencha LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, ADMIN_PASSWORD e ADMIN_JWT_SECRET (ROOM_NAME e ROOM_PASSWORD são opcionais)
 ```
 
 O `.env` fica fora do repositório (está no `.gitignore`). Nunca coloque a API Secret no frontend.
@@ -37,7 +37,25 @@ Frontend (porta 5173, com proxy de `/api` para o backend):
 cd web && npm install && npm run dev
 ```
 
-Abra http://localhost:5173, digite a senha e seu nome, escolha os dispositivos e entre.
+Abra http://localhost:5173/admin, entre com a senha de administrador e crie uma sala (veja abaixo). Cada sala tem um link próprio, como `http://localhost:5173/r/<código>`: quem abre o link digita a senha da sala e o nome, escolhe os dispositivos e entra.
+
+## Salas (administrador)
+
+Em `/admin`, a seção **Salas** permite:
+
+- **Criar** uma sala com nome, senha, limite de pessoas (0 = sem limite) e, se quiser, um endereço próprio para o link. Sem endereço, o sistema gera um código aleatório.
+- **Copiar o link** (`/r/<código>`) e mandar aos amigos. O link abre direto a sala; a senha continua sendo pedida.
+- **Fechar/Abrir**: sala fechada não aceita novas entradas, mas quem já está dentro continua.
+- **Encerrar**: fecha a sala e desconecta todos que estão nela agora. Para voltar a usá-la, clique em Abrir.
+- **Editar** nome, senha e limite, e **Apagar** a sala (o link deixa de funcionar e todos são desconectados; o histórico fica).
+
+O limite de pessoas é conferido quando alguém pede para entrar; quem já está dentro não é afetado. As senhas são guardadas com bcrypt: dá para trocar uma senha, mas não para ver a atual.
+
+`ROOM_NAME` e `ROOM_PASSWORD` no `.env` agora são opcionais: se `ROOM_PASSWORD` estiver definida, essa sala é criada no banco na primeira subida (sem alterar uma que já exista). Depois disso, quem manda é o `/admin`. O endereço `/` sozinho não entra em sala nenhuma; só os links `/r/<código>`.
+
+## Chat de texto
+
+O botão **Chat** da barra abre um painel de mensagens. As mensagens viajam pelo LiveKit e também são guardadas no banco (tabela `chat_messages`), para quem entra depois ver as últimas 100 da sala. Elas ficam em texto no `DB_PATH`, só quem tem o token da sala consegue lê-las (`GET /api/chat`), o `/admin` não as mostra, e são apagadas junto com a sala ou depois de `RETENTION_DAYS` (padrão 90). Balão e nome usam a cor do avatar de quem escreveu; as suas ficam à direita.
 
 ## Histórico de sessões (administrador)
 
@@ -53,7 +71,7 @@ Variáveis novas no `backend/.env` (veja `.env.example`): `ADMIN_PASSWORD`, `ADM
 
 **Checklist manual do histórico** (com o webhook cadastrado e o backend/túnel no ar):
 
-1. Entre com duas janelas (uma anônima) e abra `/admin`: as duas sessões aparecem "em andamento".
+1. Crie uma sala em `/admin`, entre pelo link dela com duas janelas (uma anônima) e abra `/admin`: as duas sessões aparecem "em andamento".
 2. Saia de uma janela: a sessão ganha saída, duração e motivo "Saiu".
 3. Desligue a rede de uma janela por alguns segundos e religue: a sessão mostra "Conexão caiu" e "Conexão voltou" na linha do tempo e o contador de reconexões sobe.
 4. Entre negando a permissão da câmera: aparece "Erro de câmera: permissão negada".

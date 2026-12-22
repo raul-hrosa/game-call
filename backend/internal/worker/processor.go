@@ -29,6 +29,7 @@ type Processor struct {
 // livekitPayload é o payload gravado pelos eventos de origem "livekit".
 type livekitPayload struct {
 	Name     string `json:"name"`
+	Room     string `json:"room"`
 	JoinedAt int64  `json:"joined_at"` // ms Unix
 }
 
@@ -122,7 +123,7 @@ func (p *Processor) join(ev store.RawEvent) store.Join {
 	if pl.JoinedAt > 0 {
 		joined = time.UnixMilli(pl.JoinedAt)
 	}
-	return store.Join{SID: ev.ParticipantSID, Identity: ev.Identity, Name: name, JoinedAt: joined}
+	return store.Join{SID: ev.ParticipantSID, Identity: ev.Identity, Name: name, Room: pl.Room, JoinedAt: joined}
 }
 
 // leave cria a sessão se ela ainda não existe (saída chegou antes da entrada)
