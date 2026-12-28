@@ -3,6 +3,12 @@
 type Note = { freq: number; at: number; dur: number; gain?: number }
 
 let ctx: AudioContext | null = null
+let silenced = false
+
+/** Enquanto está AFK a pessoa não ouve nada, nem os avisos da sala. */
+export function setSoundsSilenced(value: boolean) {
+  silenced = value
+}
 
 function audioContext(): AudioContext | null {
   if (ctx) return ctx
@@ -14,6 +20,7 @@ function audioContext(): AudioContext | null {
 
 /** Toca uma sequência de notas senoidais com ataque e queda suaves (sem estalos). */
 function play(notes: Note[]) {
+  if (silenced) return
   try {
     const ac = audioContext()
     if (!ac) return

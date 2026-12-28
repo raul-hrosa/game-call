@@ -2,8 +2,8 @@
 
 :root {
   color-scheme: dark;
-  --lk-accent-bg: #2dd4bf;
-  --lk-accent-fg: #06201c;
+  --lk-accent-bg: #4ade80;
+  --lk-accent-fg: #052e16;
 }
 
 html,
@@ -14,7 +14,7 @@ body,
 }
 
 body {
-  background: #0f1115;
+  background: #0e0e10;
   color: #e8eaf0;
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
@@ -50,7 +50,7 @@ body {
 .join__password input {
   height: 44px;
   box-sizing: border-box;
-  background: #0f1115;
+  background: #0e0e10;
   border: 1px solid #2e3440;
   border-radius: 10px;
   padding: 0 12px;
@@ -126,12 +126,12 @@ body {
 }
 
 .vol--active .vol__btn {
-  color: #2dd4bf;
+  color: #4ade80;
 }
 
 .vol__btn:focus-visible,
 .vol__mute:focus-visible {
-  outline: 2px solid #2dd4bf;
+  outline: 2px solid #4ade80;
   outline-offset: 2px;
 }
 
@@ -153,7 +153,7 @@ body {
 
 .vol__pop input[type='range'] {
   width: 100%;
-  accent-color: #2dd4bf;
+  accent-color: #4ade80;
 }
 
 .vol__pct {
@@ -221,7 +221,7 @@ body {
 .admin input {
   height: 40px;
   box-sizing: border-box;
-  background: #0f1115;
+  background: #0e0e10;
   border: 1px solid #2e3440;
   border-radius: 10px;
   padding: 0 12px;
@@ -231,7 +231,7 @@ body {
 }
 
 .admin input:focus-visible {
-  outline: 2px solid #2dd4bf;
+  outline: 2px solid #4ade80;
   outline-offset: 1px;
 }
 
@@ -246,8 +246,8 @@ body {
   padding: 0 16px;
   border: 1px solid transparent;
   border-radius: 10px;
-  background: #2dd4bf;
-  color: #06201c;
+  background: #4ade80;
+  color: #052e16;
   font: inherit;
   font-size: 14px;
   font-weight: 600;
@@ -510,7 +510,7 @@ body {
   height: auto;
   padding: 0;
   background: none;
-  color: #2dd4bf;
+  color: #4ade80;
   text-decoration: underline;
   font-weight: 500;
 }
@@ -671,4 +671,476 @@ body {
 .avatar > span {
   font-size: 38cqw;
   line-height: 1;
+}
+
+/* Sala: barra lateral, palco e controles */
+.room-shell {
+  display: flex;
+  height: 100%;
+  background: #0e0e10;
+}
+
+.sidebar {
+  width: 220px;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 14px;
+  border-right: 1px solid #1f1f23;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: width 0.22s ease;
+}
+
+.sidebar--collapsed {
+  width: 76px;
+}
+
+.sidebar__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  margin-bottom: 20px;
+  padding: 0 6px;
+}
+
+.sidebar--collapsed .sidebar__head {
+  justify-content: center;
+}
+
+.sidebar__head h1 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sidebar__toggle {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: #1a1a1e;
+  color: #ececee;
+  cursor: pointer;
+}
+
+.sidebar__toggle svg {
+  transition: transform 0.22s ease;
+}
+
+.sidebar--collapsed .sidebar__toggle svg {
+  transform: rotate(180deg);
+}
+
+.sidebar__label {
+  margin: 0;
+  padding: 0 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #8a8a92;
+}
+
+.sidebar__list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.sidebar__foot {
+  margin: 0;
+  font-size: 12px;
+  color: #8a8a92;
+}
+
+.sidebar--collapsed .sidebar__foot {
+  text-align: center;
+}
+
+.member {
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px;
+  font-size: 15px;
+  color: #c4c4ca;
+}
+
+.sidebar--collapsed .member {
+  padding: 0;
+}
+
+.member__line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.sidebar--collapsed .member__line {
+  justify-content: center;
+}
+
+.member__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3a3a40;
+  margin-right: 4px;
+}
+
+.member--speaking .member__dot {
+  background: #4ade80;
+}
+
+.member--afk .member__dot {
+  background: #fbbf24;
+}
+
+.member__avatar {
+  display: none;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.sidebar--collapsed .member__dot {
+  display: none;
+}
+
+.sidebar--collapsed .member__avatar {
+  display: flex;
+}
+
+.sidebar--collapsed .member--speaking .member__avatar {
+  box-shadow: 0 0 0 2px #0e0e10, 0 0 0 4px #4ade80;
+}
+
+.sidebar--collapsed .member--afk .member__avatar {
+  box-shadow: 0 0 0 2px #0e0e10, 0 0 0 4px #fbbf24;
+}
+
+.member--speaking .member__name {
+  color: #ececee;
+}
+
+.member__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.member__you {
+  font-size: 12px;
+  color: #8a8a92;
+}
+
+.member__tag {
+  font-size: 12px;
+  color: #8a8a92;
+}
+
+.member__tag--afk {
+  font-weight: 600;
+  color: #fbbf24;
+}
+
+.member__vol {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #8a8a92;
+  cursor: pointer;
+}
+
+.member__vol--open {
+  color: #4ade80;
+}
+
+.member__vol:focus-visible,
+.sidebar__toggle:focus-visible,
+.member__slider button:focus-visible,
+.afk-btn:focus-visible,
+.afk-overlay button:focus-visible {
+  outline: 2px solid #4ade80;
+  outline-offset: 2px;
+}
+
+.member__slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px 10px 20px;
+}
+
+.member__slider input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  margin: 0;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.member__slider input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ececee;
+  border: 0;
+}
+
+.member__slider input[type='range']::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ececee;
+  border: 0;
+}
+
+.member__slider button {
+  border: 0;
+  border-radius: 6px;
+  background: #1a1a1e;
+  color: #c4c4ca;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.room-main {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.stage {
+  --lk-control-bar-height: 0px;
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #15171c;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.controls__media {
+  min-width: 0;
+}
+
+.controls__end {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.controls .lk-control-bar {
+  height: auto;
+  padding: 0;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+}
+
+.controls .lk-button,
+.controls .lk-button-group-menu .lk-button {
+  min-height: 44px;
+  border-radius: 10px;
+  background: #1a1a1e;
+  color: #ececee;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.controls .lk-button-group {
+  gap: 1px;
+}
+
+.controls .lk-button-group > .lk-button:first-child:not(:last-child) {
+  border-radius: 10px 0 0 10px;
+}
+
+.controls .lk-button-group-menu > .lk-button {
+  border-radius: 0 10px 10px 0;
+}
+
+.controls .lk-button[data-lk-source='screen_share'][aria-pressed='true'],
+.controls .lk-button[data-lk-source='screen_share'] {
+  color: #4ade80;
+  box-shadow: inset 0 0 0 1px #4ade80;
+  background: transparent;
+}
+
+.controls [data-lk-enabled='false'] {
+  color: #ff9a9a;
+}
+
+.afk-btn,
+.leave-btn {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 18px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.afk-btn {
+  border: 1px solid #fbbf24;
+  background: transparent;
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+.afk-btn--on {
+  background: #fbbf24;
+  color: #0e0e10;
+}
+
+.leave-btn {
+  border: 0;
+  background: #1a1a1e;
+  color: #ff7a7a;
+  font-weight: 500;
+}
+
+.afk-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(14, 14, 16, 0.88);
+}
+
+.afk-overlay__icon {
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fbbf24;
+  color: #0e0e10;
+}
+
+.afk-overlay h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.afk-overlay p {
+  margin: 0;
+  max-width: 340px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #a8a8b0;
+}
+
+.afk-overlay button {
+  height: 44px;
+  margin-top: 4px;
+  padding: 0 28px;
+  border: 0;
+  border-radius: 10px;
+  background: #fbbf24;
+  color: #0e0e10;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.afk-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  padding: 1px 8px;
+  border-radius: 4px;
+  background: #fbbf24;
+  color: #0e0e10;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.tile-wrap:has(.afk-badge) > .lk-participant-tile {
+  outline: 2px solid #fbbf24;
+  outline-offset: -2px;
+}
+
+.tile-wrap:has(.afk-badge) .lk-participant-placeholder {
+  opacity: 0.5;
+}
+
+.room-shell > .lk-chat {
+  flex: none;
+  height: 100%;
+  border-left: 1px solid #1f1f23;
+  background: #0e0e10;
+}
+
+@media (max-width: 720px) {
+  .sidebar:not(.sidebar--collapsed) {
+    width: 180px;
+  }
+  .room-main {
+    padding: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .sidebar__toggle svg {
+    transition: none;
+  }
 }

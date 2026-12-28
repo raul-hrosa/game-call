@@ -2,6 +2,7 @@ import {
   CarouselLayout,
   ConnectionStateToast,
   ControlBar,
+  DisconnectButton,
   FocusLayoutContainer,
   GridLayout,
   LayoutContextProvider,
@@ -18,15 +19,28 @@ import {
 } from '@livekit/components-core'
 import { RoomEvent, Track } from 'livekit-client'
 import { useEffect, useRef, useState } from 'react'
+import { AfkButton, AfkOverlay, AfkProvider } from './Afk'
+import { useAfk } from './afkContext'
 import ChatPanel from './ChatPanel'
+import RoomSidebar from './RoomSidebar'
 import VolumeTile, { FocusTile } from './VolumeTile'
 
 /**
- * Mesmo comportamento do VideoConference do LiveKit (grade; a tela compartilhada
- * ganha destaque), mas com o controle de volume em cada card. O chat de texto
- * fica escondido até alguém clicar em "Chat" (ver ChatPanel).
+ * Sala: barra lateral com os participantes (volume de cada um), palco com a grade
+ * de câmeras (a tela compartilhada ganha destaque, como no VideoConference do
+ * LiveKit), controles e AFK. O chat de texto fica escondido até alguém clicar em
+ * "Chat" (ver ChatPanel).
  */
 export default function RoomLayout({ token }: { token: string }) {
+  return (
+    <AfkProvider>
+      <Room token={token} />
+    </AfkProvider>
+  )
+}
+
+function Room({ token }: { token: string }) {
+  const { afk } = useAfk()
   const tracks = useTracks(
     [
       { source: Track.Source.Camera, withPlaceholder: true },
@@ -76,30 +90,42 @@ export default function RoomLayout({ token }: { token: string }) {
   ])
 
   return (
-    <div className="lk-video-conference">
+    <div className="room-shell">
       <LayoutContextProvider value={layoutContext} onWidgetChange={setWidgetState}>
-        <div className="lk-video-conference-inner">
-          {focusTrack ? (
-            <div className="lk-focus-layout-wrapper">
-              <FocusLayoutContainer>
-                <CarouselLayout tracks={carouselTracks}>
+        <RoomSidebar />
+        <div className="room-main">
+          <div className="stage">
+            {focusTrack ? (
+              <div className="lk-focus-layout-wrapper">
+                <FocusLayoutContainer>
+                  <CarouselLayout tracks={carouselTracks}>
+                    <VolumeTile />
+                  </CarouselLayout>
+                  <FocusTile trackRef={focusTrack} />
+                </FocusLayoutContainer>
+              </div>
+            ) : (
+              <div className="lk-grid-layout-wrapper">
+                <GridLayout tracks={tracks}>
                   <VolumeTile />
-                </CarouselLayout>
-                <FocusTile trackRef={focusTrack} />
-              </FocusLayoutContainer>
+                </GridLayout>
+              </div>
+            )}
+            <AfkOverlay />
+          </div>
+          <div className="controls">
+            <div className="controls__media" inert={afk}>
+              <ControlBar controls={{ microphone: true, camera: true, screenShare: true, chat: true, leave: false, settings: false }} />
             </div>
-          ) : (
-            <div className="lk-grid-layout-wrapper">
-              <GridLayout tracks={tracks}>
-                <VolumeTile />
-              </GridLayout>
+            <div className="controls__end">
+              <AfkButton />
+              <DisconnectButton className="leave-btn">Sair</DisconnectButton>
             </div>
-          )}
-          <ControlBar controls={{ chat: true, settings: false }} />
+          </div>
         </div>
         <ChatPanel token={token} open={widgetState.showChat} />
       </LayoutContextProvider>
-      <RoomAudioRenderer />
+      <RoomAudioRenderer muted={afk} />
       <ConnectionStateToast />
     </div>
   )
