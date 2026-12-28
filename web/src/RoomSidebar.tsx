@@ -24,6 +24,29 @@ function SpeakerIcon({ muted }: { muted: boolean }) {
   )
 }
 
+function Badge({ kind }: { kind: 'afk' | 'mic' | 'live' }) {
+  const common = { width: 10, height: 10, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true } as const
+  return (
+    <span className={`member__badge member__badge--${kind}`} aria-hidden="true">
+      <svg {...common}>
+        {kind === 'afk' && <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />}
+        {kind === 'mic' && (
+          <>
+            <rect x="9" y="3" width="6" height="12" rx="3" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16" />
+          </>
+        )}
+        {kind === 'live' && (
+          <>
+            <rect x="3" y="4" width="18" height="12" rx="2" />
+            <path d="M8 20h8M12 16v4" />
+          </>
+        )}
+      </svg>
+    </span>
+  )
+}
+
 /** Volume de quem fala: vale sempre, com o menu aberto ou recolhido. */
 function useMemberVolume(participant: Participant, name: string) {
   const [state, setState] = useState<VolumeState>(() => getVolume(name, 'mic'))
@@ -50,16 +73,25 @@ function Member({ participant, sharing, collapsed }: { participant: Participant;
 
   const silenced = vol.muted || vol.level === 0
   const level = Math.round(vol.level * 100)
-  const tag = afk ? 'AFK' : sharing ? 'ao vivo' : micMuted ? 'mudo' : ''
   const volLabel = `Volume de ${name}`
+  const color = avatarColor(participant.identity)
+  // um selo só, por prioridade: AFK, microfone desligado, transmitindo a tela
+  const badge = afk ? 'afk' : micMuted ? 'mic' : sharing ? 'live' : null
+  const status = afk ? 'AFK' : micMuted ? 'microfone desligado' : sharing ? 'transmitindo a tela' : ''
   const mod = `${speaking && !afk ? ' member--speaking' : ''}${afk ? ' member--afk' : ''}`
 
   return (
-    <li className={`member${mod}`} title={afk ? `${name} (AFK)` : name}>
+    <li
+      className={`member${mod}`}
+      title={afk ? `${name} (AFK)` : name}
+      style={{ '--avatar-color': color, '--vo': open || vol.muted || level !== 100 ? 1 : 0 } as React.CSSProperties}
+    >
       <div className="member__line">
-        <span className="member__dot" aria-hidden="true" />
-        <span className="member__avatar" style={{ background: avatarColor(participant.identity) }} aria-hidden="true">
-          {initials(name)}
+        <span className="member__av">
+          <span className="member__avatar" style={{ background: color }} aria-hidden="true">
+            {initials(name)}
+          </span>
+          {badge && <Badge kind={badge} />}
         </span>
         {!collapsed && (
           <>
@@ -67,7 +99,6 @@ function Member({ participant, sharing, collapsed }: { participant: Participant;
               {name}
               {!remote && <span className="member__you"> (você)</span>}
             </span>
-            {tag && <span className={`member__tag${afk ? ' member__tag--afk' : ''}`}>{tag}</span>}
             {remote && (vol.muted || level !== 100) && <span className="member__tag">{vol.muted ? 'silenciado' : `${level}%`}</span>}
             {remote && (
               <button
@@ -82,6 +113,7 @@ function Member({ participant, sharing, collapsed }: { participant: Participant;
             )}
           </>
         )}
+        {status && <span className="sr-only">{status}</span>}
       </div>
       {!collapsed && remote && open && (
         <div className="member__slider">

@@ -8,12 +8,13 @@ const raul = { identity: 'Raul-1', name: 'Raul', isLocal: true, setVolume: vi.fn
 const ana = { identity: 'Ana-1', name: 'Ana', isLocal: false, setVolume: vi.fn() }
 let attrs: Record<string, Record<string, string>> = {}
 let sharing: string[] = []
+let isMuted = false
 
 vi.mock('@livekit/components-react', () => ({
   useParticipants: () => [ana, raul],
   useTracks: () => sharing.map((id) => ({ participant: { identity: id } })),
   useIsSpeaking: () => false,
-  useIsMuted: () => false,
+  useIsMuted: () => isMuted,
   useParticipantAttributes: ({ participant }: { participant: { identity: string } }) => ({
     attributes: attrs[participant.identity] ?? {},
   }),
@@ -24,6 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   attrs = {}
   sharing = []
+  isMuted = false
 })
 
 describe('RoomSidebar', () => {
@@ -36,12 +38,23 @@ describe('RoomSidebar', () => {
     expect(screen.queryByRole('button', { name: 'Ajustar volume de Raul' })).not.toBeInTheDocument()
   })
 
-  it('mostra AFK no nome de quem está ausente e ao vivo em quem transmite', () => {
+  it('o estado vai no selo do avatar (e em texto só para leitor de tela)', () => {
     attrs = { 'Ana-1': { afk: '1' } }
     sharing = ['Raul-1']
-    render(<RoomSidebar />)
-    expect(screen.getByText('AFK')).toBeInTheDocument()
-    expect(screen.getByText('ao vivo')).toBeInTheDocument()
+    const { container } = render(<RoomSidebar />)
+    expect(screen.getByText('AFK')).toHaveClass('sr-only')
+    expect(screen.getByText('transmitindo a tela')).toHaveClass('sr-only')
+    expect(container.querySelector('.member__badge--afk')).toBeInTheDocument()
+    expect(container.querySelector('.member__badge--live')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')[1]).toHaveClass('member--afk')
+  })
+
+  it('AFK tem prioridade sobre microfone desligado no selo', () => {
+    attrs = { 'Ana-1': { afk: '1' } }
+    isMuted = true
+    const { container } = render(<RoomSidebar />)
+    expect(container.querySelectorAll('.member__badge--afk')).toHaveLength(1)
+    expect(container.querySelectorAll('.member__badge--mic')).toHaveLength(1) // só o Raul, que não está AFK
   })
 
   it('o volume do microfone vale desde o início e muda pelo controle', async () => {
