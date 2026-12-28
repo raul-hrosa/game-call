@@ -5,11 +5,13 @@ import VolumeTile from './VolumeTile'
 
 let trackRef: unknown
 let cameraOff = false
+let attributes: Record<string, string> = {}
 
 vi.mock('@livekit/components-react', () => ({
   ParticipantTile: () => <div data-testid="tile" />,
   useTrackRefContext: () => trackRef,
   useIsMuted: () => cameraOff,
+  useParticipantAttributes: () => ({ attributes }),
 }))
 
 const participant = (isLocal: boolean) => ({ name: 'Ana', identity: 'Ana-1', isLocal, setVolume: vi.fn() })
@@ -17,14 +19,15 @@ const participant = (isLocal: boolean) => ({ name: 'Ana', identity: 'Ana-1', isL
 beforeEach(() => {
   localStorage.clear()
   cameraOff = false
+  attributes = {}
 })
 
 describe('VolumeTile', () => {
-  it('card remoto de câmera mostra o volume do microfone', () => {
+  it('card de câmera não tem controle de volume (fica na barra lateral)', () => {
     trackRef = { participant: participant(false), source: Track.Source.Camera }
     render(<VolumeTile />)
     expect(screen.getByTestId('tile')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Volume de Ana' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Volume/ })).not.toBeInTheDocument()
   })
 
   it('card remoto de tela mostra o volume da tela', () => {
@@ -33,8 +36,8 @@ describe('VolumeTile', () => {
     expect(screen.getByRole('button', { name: 'Volume da tela de Ana' })).toBeInTheDocument()
   })
 
-  it('o próprio card não tem controle de volume', () => {
-    trackRef = { participant: participant(true), source: Track.Source.Camera }
+  it('a própria tela não tem controle de volume', () => {
+    trackRef = { participant: participant(true), source: Track.Source.ScreenShare }
     render(<VolumeTile />)
     expect(screen.queryByRole('button', { name: /Volume/ })).not.toBeInTheDocument()
   })
@@ -60,5 +63,22 @@ describe('VolumeTile', () => {
     trackRef = { participant: participant(false), source: Track.Source.ScreenShare }
     render(<VolumeTile />)
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
+  })
+
+  it('card de câmera de quem está AFK ganha o selo; o de tela não', () => {
+    attributes = { afk: '1' }
+    trackRef = { participant: participant(false), source: Track.Source.Camera }
+    const { unmount } = render(<VolumeTile />)
+    expect(screen.getByText('AFK')).toBeInTheDocument()
+    unmount()
+    trackRef = { participant: participant(false), source: Track.Source.ScreenShare }
+    render(<VolumeTile />)
+    expect(screen.queryByText('AFK')).not.toBeInTheDocument()
+  })
+
+  it('sem AFK não há selo', () => {
+    trackRef = { participant: participant(false), source: Track.Source.Camera }
+    render(<VolumeTile />)
+    expect(screen.queryByText('AFK')).not.toBeInTheDocument()
   })
 })

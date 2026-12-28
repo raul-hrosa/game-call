@@ -103,6 +103,8 @@ func NewHandler(cfg config.Config, rooms Rooms, counter Counter, log *slog.Logge
 		grant := &auth.VideoGrant{RoomJoin: true, Room: room.Slug}
 		grant.SetCanPublish(true)
 		grant.SetCanSubscribe(true)
+		// o AFK é um atributo do próprio participante
+		grant.SetCanUpdateOwnMetadata(true)
 		jwt, err := auth.NewAccessToken(cfg.APIKey, cfg.APISecret).
 			SetVideoGrant(grant).
 			SetIdentity(name + "-" + hex.EncodeToString(suffix)).

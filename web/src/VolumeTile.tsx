@@ -1,17 +1,26 @@
-import { FocusLayout, ParticipantTile, useIsMuted, useTrackRefContext } from '@livekit/components-react'
+import { FocusLayout, ParticipantTile, useIsMuted, useParticipantAttributes, useTrackRefContext } from '@livekit/components-react'
 import type { TrackReferenceOrPlaceholder } from '@livekit/components-core'
 import { Track, type RemoteParticipant } from 'livekit-client'
-import Avatar from './Avatar'
+import Avatar from './AvatarCircle'
 import { avatarColor } from './avatar'
+import { isAfk } from './members'
 import VolumeControl from './VolumeControl'
 
-/** Controle de volume de um card; não aparece no card do próprio usuário. */
+/**
+ * Volume do áudio da tela compartilhada de outra pessoa. O volume da voz fica
+ * na barra lateral; o próprio usuário e os cards de câmera não têm controle aqui.
+ */
 export function VolumeBadge({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }) {
   const { participant, source } = trackRef
-  if (participant.isLocal) return null
-  const audioSource =
-    source === Track.Source.ScreenShare ? Track.Source.ScreenShareAudio : Track.Source.Microphone
-  return <VolumeControl participant={participant as RemoteParticipant} source={audioSource} />
+  if (participant.isLocal || source !== Track.Source.ScreenShare) return null
+  return <VolumeControl participant={participant as RemoteParticipant} source={Track.Source.ScreenShareAudio} />
+}
+
+/** Selo "AFK" no card de câmera de quem está ausente. */
+export function AfkBadge({ trackRef }: { trackRef: TrackReferenceOrPlaceholder }) {
+  const { attributes } = useParticipantAttributes({ participant: trackRef.participant })
+  if (trackRef.source !== Track.Source.Camera || !isAfk(attributes)) return null
+  return <span className="afk-badge">AFK</span>
 }
 
 /**
@@ -30,7 +39,7 @@ function useAvatarTile(trackRef: TrackReferenceOrPlaceholder) {
   }
 }
 
-/** Card padrão do LiveKit com o controle de volume e o avatar por cima. */
+/** Card padrão do LiveKit com o avatar, o selo de AFK e o volume da tela por cima. */
 export default function VolumeTile() {
   const trackRef = useTrackRefContext()
   const tile = useAvatarTile(trackRef)
@@ -38,6 +47,7 @@ export default function VolumeTile() {
     <div className={tile.className} style={tile.style}>
       <ParticipantTile />
       {tile.avatar}
+      <AfkBadge trackRef={trackRef} />
       <VolumeBadge trackRef={trackRef} />
     </div>
   )
@@ -50,6 +60,7 @@ export function FocusTile({ trackRef }: { trackRef: TrackReferenceOrPlaceholder 
     <div className={`${tile.className} tile-wrap--focus`} style={tile.style}>
       <FocusLayout trackRef={trackRef} />
       {tile.avatar}
+      <AfkBadge trackRef={trackRef} />
       <VolumeBadge trackRef={trackRef} />
     </div>
   )

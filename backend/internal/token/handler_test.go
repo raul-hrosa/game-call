@@ -97,6 +97,9 @@ func TestToken_ok(t *testing.T) {
 	if g.CanPublish == nil || !*g.CanPublish || g.CanSubscribe == nil || !*g.CanSubscribe {
 		t.Errorf("deveria poder publicar e assinar: %+v", g)
 	}
+	if g.CanUpdateOwnMetadata == nil || !*g.CanUpdateOwnMetadata {
+		t.Errorf("deveria poder atualizar os próprios atributos (AFK): %+v", g)
+	}
 	if !strings.HasPrefix(v.Identity(), "Rafa-") {
 		t.Errorf("identidade = %q", v.Identity())
 	}
