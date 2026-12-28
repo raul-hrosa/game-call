@@ -23,6 +23,7 @@ import { AfkButton, AfkOverlay, AfkProvider } from './Afk'
 import { useAfk } from './afkContext'
 import ChatPanel from './ChatPanel'
 import RoomSidebar from './RoomSidebar'
+import { hasVideo } from './stageTracks'
 import VolumeTile, { FocusTile } from './VolumeTile'
 
 /**
@@ -46,8 +47,22 @@ function Room({ token }: { token: string }) {
       { source: Track.Source.Camera, withPlaceholder: true },
       { source: Track.Source.ScreenShare, withPlaceholder: false },
     ],
-    { updateOnlyOn: [RoomEvent.ActiveSpeakersChanged], onlySubscribed: false },
+    {
+      // ligar/desligar a câmera também muda o que o palco mostra
+      updateOnlyOn: [
+        RoomEvent.ActiveSpeakersChanged,
+        RoomEvent.TrackMuted,
+        RoomEvent.TrackUnmuted,
+        RoomEvent.TrackPublished,
+        RoomEvent.TrackUnpublished,
+        RoomEvent.TrackSubscribed,
+        RoomEvent.TrackUnsubscribed,
+      ],
+      onlySubscribed: false,
+    },
   )
+  // o palco só mostra quem tem imagem; os demais ficam na lista ao lado
+  const stageTracks = tracks.filter(hasVideo)
   const [widgetState, setWidgetState] = useState<WidgetState>({
     showChat: false,
     unreadMessages: 0,
@@ -58,7 +73,7 @@ function Room({ token }: { token: string }) {
     .filter(isTrackReference)
     .filter((t) => t.publication.source === Track.Source.ScreenShare)
   const focusTrack = usePinnedTracks(layoutContext)?.[0]
-  const carouselTracks = tracks.filter((t) => !isEqualTrackRef(t, focusTrack))
+  const carouselTracks = stageTracks.filter((t) => !isEqualTrackRef(t, focusTrack))
   const autoPinned = useRef<TrackReferenceOrPlaceholder | null>(null)
 
   useEffect(() => {
@@ -104,11 +119,16 @@ function Room({ token }: { token: string }) {
                   <FocusTile trackRef={focusTrack} />
                 </FocusLayoutContainer>
               </div>
-            ) : (
+            ) : stageTracks.length > 0 ? (
               <div className="lk-grid-layout-wrapper">
-                <GridLayout tracks={tracks}>
+                <GridLayout tracks={stageTracks}>
                   <VolumeTile />
                 </GridLayout>
+              </div>
+            ) : (
+              <div className="stage-empty">
+                <p>Ninguém com a câmera ou a tela ligada</p>
+                <span>Quem ligar a câmera ou compartilhar a tela aparece aqui. A lista ao lado mostra todo mundo na sala.</span>
               </div>
             )}
             <AfkOverlay />
