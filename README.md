@@ -1,9 +1,34 @@
-# Video Call: sala única de vídeo e tela
+# Game Call: a sala dos amigos
 
-Salas protegidas por senha, criadas por você no `/admin`, onde os amigos conversam por áudio e vídeo e compartilham a tela. Usa o LiveKit Cloud para a mídia; o backend em Go só emite os tokens de acesso.
+Toda sexta à noite eu jogo com meus amigos, e foi daí que veio a ideia deste projeto de estudo: uma sala nossa, com áudio, vídeo, compartilhamento de tela e chat, protegida por senha.
 
-- `backend/`: servidor Go (`POST /api/token`).
-- `web/`: frontend React + Vite + TypeScript.
+Fiz para aprender **Go** e aperfeiçoar o **SDD (Spec-Driven Development)**.
+
+## Como foi feito
+
+O código foi escrito totalmente por IA, a partir de especificações minhas:
+
+1. Antes do código, a especificação: o que eu quero e como quero que funcione.
+2. A IA implementa a partir dela.
+3. Depois estudo o que foi gerado, consultando a [documentação oficial do Go](https://go.dev/doc/) em conjunto com a IA: ela me explica o código, e na documentação eu confiro se a implementação está correta e se eu aprendi certo.
+
+## O que há no backend em Go
+
+- API HTTP que confere a senha da sala e emite o token de acesso ao LiveKit.
+- Senhas guardadas com bcrypt e limite de requisições por IP.
+- Fila e worker com goroutines para processar os eventos das chamadas.
+- Histórico de sessões em SQLite, que retoma o que ficou pendente se o servidor cair.
+- Métricas com Prometheus, pprof e monitoramento de erros com Sentry.
+- Testes automatizados.
+
+A transmissão de áudio e vídeo fica por conta do [LiveKit Cloud](https://cloud.livekit.io). O frontend é em React, Vite e TypeScript.
+
+O projeto está no ar na AWS, com o acesso ao ambiente de produção restrito apenas a mim.
+
+## Estrutura
+
+- `backend/`: servidor Go.
+- `web/`: frontend.
 
 ## Pré-requisitos
 
