@@ -1,4 +1,4 @@
-# Game Call: a sala dos amigos
+# Game Call
 
 Toda sexta à noite eu jogo com meus amigos, e foi daí que veio a ideia deste projeto de estudo: uma sala nossa, com áudio, vídeo, compartilhamento de tela e chat, protegida por senha.
 
